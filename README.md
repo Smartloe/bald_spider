@@ -460,7 +460,7 @@ python run.py
 | `RETRY_HTTP_CODES` | `[408, 429, 500, 503, 504, 522, 524]` | 触发重试的状态码 |
 | `IGNORE_HTTP_CODES` | `[403, 404]` | 不重试的状态码 |
 | `MAX_RETRY_TIMES` | `2` | 最大重试次数 |
-| `RETRY_EXCEPTIONS` | `[]` | 额外需要重试的异常类型 |
+| `RETRY_EXCEPTIONS` | `[]` | 额外需要重试的异常；可写异常类，或 `"ConnectionResetError"` / `"模块.ClassName"` 字符串 |
 | `ALLOWED_CODES` | `[]` | 额外允许的状态码 |
 
 > 默认配置**不启用任何中间件**。需要重试、默认请求头、下载延迟等能力时，请在 `settings.py` 中显式配置 `MIDDLEWARES`。

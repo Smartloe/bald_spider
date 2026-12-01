@@ -19,6 +19,13 @@
 - `DecodeError` 消息不再包含整个响应体
 - 下载器不再触发 httpx `data=` 与 aiohttp `verify_ssl` 的弃用警告
 - 修复 HTTPX 下载器同时设置 `cookie` 字典与 `Cookie` 头时 cookie 字典被丢弃的问题，并消除对应的弃用警告
+- `RETRY_HTTP_CODES` / `IGNORE_HTTP_CODES` / `ALLOWED_CODES` 写成 `"500,503"` 时先转为整数再比较，此前重试与放行配置会静默失效
+- `RETRY_EXCEPTIONS` 支持 `"ConnectionResetError"` 与 `"模块.ClassName"` 字符串，此前非类型条目会让 `isinstance` 抛出 `TypeError`
+- `DefaultHeader` 按大小写不敏感方式判断已有请求头，不再同时发出 `user-agent` 与 `User-Agent`
+- `RANDOM_RANGE` 支持 `"0.5, 1.5"` 形式，长度或格式错误时抛出 `NotConfigured`
+- `Response.json()` 统一抛出标准 `json.JSONDecodeError` 并在消息中带上 URL
+- HTTPX 下载器忽略环境代理变量，与 aiohttp 下载器保持一致
+- 周期统计日志在统计被重置后不再打印负速率
 
 ### 🚀 改进
 - HTTPX 下载器只构建一次 `SSLContext`，一次性 client 的创建耗时由约 10ms 降到约 1ms

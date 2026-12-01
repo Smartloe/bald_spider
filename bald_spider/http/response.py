@@ -1,5 +1,6 @@
 from typing import Dict
 from bald_spider import Request
+import json
 import ujson
 import re
 from parsel import Selector
@@ -62,7 +63,11 @@ class Response:
         return self._selector.xpath(xpath_sting)
 
     def json(self):
-        return ujson.loads(self.text)
+        try:
+            return ujson.loads(self.text)
+        except ValueError as exc:
+            # ujson 的 JSONDecodeError 不是 json.JSONDecodeError 的子类，统一转换为标准异常并带上 URL。
+            raise json.JSONDecodeError(f"invalid JSON in {self.url}: {exc}", self.text, 0) from exc
 
     def urljoin(self, url):
         return _urljoin(self.url, url)

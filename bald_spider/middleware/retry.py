@@ -6,6 +6,7 @@
 """
 
 from typing import List
+import builtins
 from asyncio.exceptions import TimeoutError
 from aiohttp import ClientConnectionError, ClientConnectorError, ClientResponseError
 from aiohttp.client_exceptions import ClientPayloadError, ClientConnectorSSLError
@@ -20,6 +21,7 @@ from httpx import (
 )
 from bald_spider.stats_collector import StatsCollector
 from bald_spider.utils.log import get_logger
+from bald_spider.utils.project import load_class
 
 _retry_exceptions = [
     ClientConnectionError,
@@ -38,6 +40,42 @@ _retry_exceptions = [
 ]
 
 
+def _resolve_exceptions(entries) -> list:
+    """把配置里的异常解析为类：支持异常类，也支持 "模块.名称" 与常见内置异常名。
+
+    直接把字符串塞进 isinstance 会抛 TypeError，导致整条中间件链在异常路径上崩溃。
+    """
+    resolved = []
+    for entry in entries:
+        if isinstance(entry, type) and issubclass(entry, BaseException):
+            resolved.append(entry)
+            continue
+        exception_cls = None
+        if isinstance(entry, str):
+            if "." in entry:
+                try:
+                    exception_cls = load_class(entry)
+                except Exception:
+                    exception_cls = None
+            else:
+                candidate = getattr(builtins, entry, None)
+                exception_cls = candidate if isinstance(candidate, type) else None
+        if isinstance(exception_cls, type) and issubclass(exception_cls, BaseException):
+            resolved.append(exception_cls)
+    return resolved
+
+
+def _resolve_status_codes(entries) -> set:
+    """把配置里的状态码统一成 int：字符串配置（如 "500,503"）经 getlist 后是字符串，直接比较会永不命中。"""
+    codes = set()
+    for entry in entries:
+        try:
+            codes.add(int(entry))
+        except (TypeError, ValueError):
+            continue
+    return codes
+
+
 class Retry:
     def __init__(
         self,
@@ -49,10 +87,10 @@ class Retry:
         stats: StatsCollector,
         log_level=None,
     ):
-        self.retry_http_codes = retry_http_codes
-        self.ignore_http_codes = ignore_http_codes
+        self.retry_http_codes = _resolve_status_codes(retry_http_codes)
+        self.ignore_http_codes = _resolve_status_codes(ignore_http_codes)
         self.max_retry_times = max_retry_times
-        self.retry_exceptions = tuple(retry_exceptions + _retry_exceptions)
+        self.retry_exceptions = tuple(_resolve_exceptions(retry_exceptions) + list(_retry_exceptions))
         self.stats = stats
         self.logger = get_logger(self.__class__.__name__, log_level)
 

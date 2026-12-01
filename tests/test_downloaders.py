@@ -142,16 +142,28 @@ def test_request_emits_no_deprecation_warning(downloader_cls):
 
 
 @pytest.mark.parametrize("downloader_cls", DOWNLOADERS)
+def test_environment_proxy_is_ignored_by_default(downloader_cls, monkeypatch):
+    # 与 aiohttp 下载器保持一致：除非显式设置 Request(proxy=...)，否则不读取环境代理变量。
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
+
+    response = asyncio.run(_download(downloader_cls, "/echo"))
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("downloader_cls", DOWNLOADERS)
 def test_request_cookie_dict_is_sent(downloader_cls):
     response = asyncio.run(_download(downloader_cls, "/echo", cookie={"session": "abc"}))
 
     assert response.json()["headers"]["cookie"] == "session=abc"
 
 
-def test_httpx_cookie_dict_merges_with_existing_cookie_header():
-    response = asyncio.run(_download(HTTPXDownloader, "/echo", cookie={"a": "1"}, headers={"Cookie": "b=2"}))
+@pytest.mark.parametrize("downloader_cls", DOWNLOADERS)
+def test_cookie_dict_merges_with_existing_cookie_header(downloader_cls):
+    response = asyncio.run(_download(downloader_cls, "/echo", cookie={"a": "1"}, headers={"Cookie": "b=2"}))
 
-    assert response.json()["headers"]["cookie"] == "b=2; a=1"
+    assert response.json()["headers"]["cookie"] == "a=1; b=2"
 
 
 def test_httpx_cookie_dict_does_not_mutate_request_headers():

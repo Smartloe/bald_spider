@@ -1712,3 +1712,178 @@ def test_item_field_attribute_access_points_to_subscript_syntax():
 
     with pytest.raises(ItemAttribuError, match=r"use item\['url'\]"):
         item.url
+
+
+def test_default_header_does_not_duplicate_case_insensitive_headers():
+    middleware = DefaultHeader(user_agent="BaldSpider/1.0", headers={"Accept": "text/html"}, spider=None)
+    request = Request("http://example.com", headers={"user-agent": "CustomBot/1.0", "accept": "application/json"})
+
+    result = middleware.process_request(request, None)
+
+    assert result is None
+    lowered = [key.lower() for key in request.headers]
+    assert lowered.count("user-agent") == 1
+    assert lowered.count("accept") == 1
+    assert request.headers["user-agent"] == "CustomBot/1.0"
+    assert request.headers["accept"] == "application/json"
+
+
+def test_download_delay_accepts_comma_separated_range_string():
+    delay = DownloadDelay(
+        SettingsManager(
+            {"DOWNLOAD_DELAY": 0.01, "RANDOMNESS": True, "RANDOM_RANGE": "0.5, 1.5", "LOG_LEVEL": "CRITICAL"}
+        ),
+        "CRITICAL",
+    )
+
+    asyncio.run(delay.process_request(Request("http://example.com"), None))
+
+    assert (delay.floor, delay.upper) == (0.5, 1.5)
+
+
+def test_download_delay_rejects_malformed_range():
+    from bald_spider.exceptions import NotConfigured
+
+    with pytest.raises(NotConfigured):
+        DownloadDelay(
+            SettingsManager(
+                {"DOWNLOAD_DELAY": 0.01, "RANDOMNESS": True, "RANDOM_RANGE": (0.5,), "LOG_LEVEL": "CRITICAL"}
+            ),
+            "CRITICAL",
+        )
+
+
+def test_retry_resolves_exception_names_from_settings():
+    from bald_spider.utils.project import load_class
+
+    stats = SimpleNamespace(inc_value=lambda *args, **kwargs: None)
+    retry = Retry(
+        retry_http_codes=[],
+        ignore_http_codes=[],
+        max_retry_times=1,
+        retry_exceptions=["ConnectionResetError", "bald_spider.exceptions.RequestMethodError"],
+        stats=stats,
+    )
+    request = Request("http://example.com")
+
+    retried = retry.process_exception(request, ConnectionResetError("reset"), None)
+
+    assert retried is request
+    assert request.meta["retry_times"] == 1
+    assert load_class("bald_spider.exceptions.RequestMethodError") in retry.retry_exceptions
+
+
+def test_retry_keeps_exception_classes_from_settings():
+    stats = SimpleNamespace(inc_value=lambda *args, **kwargs: None)
+    retry = Retry(
+        retry_http_codes=[],
+        ignore_http_codes=[],
+        max_retry_times=1,
+        retry_exceptions=[ConnectionResetError],
+        stats=stats,
+    )
+
+    assert ConnectionResetError in retry.retry_exceptions
+
+
+def test_response_json_error_is_catchable_as_standard_json_decode_error():
+    import json
+
+    request = Request("http://example.com/api")
+    response = _response(request, headers={"Content-Type": "application/json"}, body=b"{bad json")
+
+    with pytest.raises(json.JSONDecodeError):
+        response.json()
+
+
+def test_response_json_error_message_names_the_url():
+    request = Request("http://example.com/api")
+    response = _response(request, headers={"Content-Type": "application/json"}, body=b"{bad json")
+
+    with pytest.raises(ValueError) as excinfo:
+        response.json()
+
+    assert "http://example.com/api" in str(excinfo.value)
+
+
+class _FailingOpenDownloader(DownloaderBase):
+    async def download(self, request):
+        return None
+
+    def open(self):
+        super().open()
+        raise RuntimeError("download open failed")
+
+
+def test_startup_failure_reports_startup_failed_reason():
+    crawler = Crawler(
+        _EmptySpider,
+        SettingsManager(
+            {"DOWNLOADER": _FailingOpenDownloader, "LOG_LEVEL": "CRITICAL", "INTERVAL": 0, "STATS_DUMP": False}
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="download open failed"):
+        asyncio.run(crawler.crawl())
+
+    assert crawler.stats.get_value("reason") == "startup failed"
+
+
+def test_interval_log_never_reports_negative_rate(caplog):
+    from bald_spider.core.scheduler import Scheduler
+
+    crawler = SimpleNamespace(
+        settings=SettingsManager({"LOG_LEVEL": "INFO"}),
+        stats=StatsCollector(SimpleNamespace(settings=SettingsManager())),
+        spider=None,
+    )
+    crawler.stats["start_time"] = "1970-01-01 00:00:00"
+    crawler.stats.inc_value("response_received_count", 10)
+    scheduler = Scheduler(crawler)
+    scheduler.logger.setLevel(logging.INFO)
+
+    async def scenario():
+        task = asyncio.create_task(scheduler.interval_log(0.05))
+        try:
+            await asyncio.sleep(0.08)
+            crawler.stats.clear_stats()
+            await asyncio.sleep(0.08)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    with caplog.at_level(logging.INFO, logger="Scheduler"):
+        asyncio.run(scenario())
+
+    assert "at -" not in caplog.text
+
+
+def test_retry_http_codes_accept_comma_separated_strings():
+    from types import SimpleNamespace as NS
+
+    retry = Retry(
+        retry_http_codes=SettingsManager({"RETRY_HTTP_CODES": "500,503"}).getlist("RETRY_HTTP_CODES"),
+        ignore_http_codes=[],
+        max_retry_times=1,
+        retry_exceptions=[],
+        stats=NS(inc_value=lambda *args, **kwargs: None),
+    )
+    request = Request("http://example.com")
+
+    retried = retry.process_response(request, _response(request, 500), None)
+
+    assert retried is request
+    assert request.meta["retry_times"] == 1
+
+
+def test_response_filter_allowed_codes_accept_comma_separated_strings():
+    response_filter = ResponseFilter(
+        allowed_codes=SettingsManager({"ALLOWED_CODES": "404,410"}).getlist("ALLOWED_CODES"),
+        log_level="CRITICAL",
+    )
+    request = Request("http://example.com")
+
+    allowed = _response(request, 404)
+
+    assert response_filter.process_response(request, allowed, None) is allowed

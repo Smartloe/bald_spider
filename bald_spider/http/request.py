@@ -31,7 +31,7 @@ class Request:
         return f" {self.url} {self.method}"
 
     def __lt__(self, other):
-        # PriorityQueue 是最小堆，取反后 priority 数值越大越先出队（与文档“高优先级”一致）。
+        # 与调度队列一致：priority 数值越大越先处理，供用户对 Request 列表手动排序时使用。
         return self.priority > other.priority
 
     @property

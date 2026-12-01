@@ -42,8 +42,9 @@ class Scheduler:
         while True:
             last_item_count = self.crawler.stats.get_value("item_successful_count", default=0)
             last_response_count = self.crawler.stats.get_value("response_received_count", default=0)
-            item_rate = last_item_count - self.item_count
-            response_rate = last_response_count - self.response_count
+            # 统计可能被 clear_stats 或用户重置，出现回退时按新增计数处理，避免打印负速率。
+            item_rate = max(0, last_item_count - self.item_count)
+            response_rate = max(0, last_response_count - self.response_count)
             self.item_count, self.response_count = last_item_count, last_response_count
             self.logger.info(
                 f"Crawled {last_response_count} pages (at {response_rate} pages/{interval}s), "

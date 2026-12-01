@@ -4,7 +4,8 @@ from bald_spider.exceptions import IgnoreRequest
 
 class ResponseFilter:
     def __init__(self, allowed_codes, log_level) -> None:
-        self.allowed_codes = allowed_codes
+        # 字符串配置（"404,410"）经 getlist 后是字符串，这里统一转成 int 才能与 status_code 比较。
+        self.allowed_codes = {int(code) for code in allowed_codes}
         self.logger = get_logger(self.__class__.__name__, log_level)
 
     @classmethod

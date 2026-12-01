@@ -32,6 +32,8 @@ class HTTPXDownloader(DownloaderBase):
             proxy=proxy,
             verify=self._ssl_context,
             follow_redirects=True,
+            # 与 aiohttp 下载器一致：只使用显式的 Request(proxy=...)，不隐式读取环境代理变量。
+            trust_env=False,
         )
 
     @staticmethod
@@ -49,12 +51,13 @@ class HTTPXDownloader(DownloaderBase):
         # 这里在副本上合并为 Cookie 头：不改动 Request（重试会复用同一对象），也不写入 client 的 cookie jar。
         headers = dict(request.headers)
         if request.cookie:
+            # 与 aiohttp 下载器保持一致：cookie 字典在前，显式 Cookie 头里的内容追加在后。
             pairs = [f"{name}={value}" for name, value in request.cookie.items()]
             for key in list(headers):
                 if key.lower() == "cookie":
                     existing = headers.pop(key)
                     if existing:
-                        pairs.insert(0, existing)
+                        pairs.append(existing)
                     break
             headers["Cookie"] = "; ".join(pairs)
         return headers
