@@ -32,6 +32,8 @@ class HTTPXDownloader(DownloaderBase):
             proxy=proxy,
             verify=self._ssl_context,
             follow_redirects=True,
+            # 连接池默认上限 100 会静默截断更高的 CONCURRENCY；None 表示不限制（默认值 0 会等于零连接）。
+            limits=httpx.Limits(max_connections=None),
             # 与 aiohttp 下载器一致：只使用显式的 Request(proxy=...)，不隐式读取环境代理变量。
             trust_env=False,
         )

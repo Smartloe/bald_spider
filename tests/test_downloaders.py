@@ -270,3 +270,109 @@ def test_full_crawl_against_local_server(downloader_cls):
     assert stats.get_value("item_successful_count") == 3
     assert stats.get_value("response_received_count") == 3
     assert stats.get_value("reason") == "finished"
+
+
+@pytest.mark.parametrize("downloader_cls", DOWNLOADERS)
+def test_timed_out_body_read_releases_connection(downloader_cls):
+    # 单请求超时后连接必须归还池，否则多次超时会把连接池耗尽并让后续请求永久挂起。
+    async def scenario():
+        async with _stalled_body_server() as base_url:
+            downloader = _make_downloader(downloader_cls, REQUEST_TIMEOUT=0.2, USE_SESSION=True)
+            downloader.open()
+            try:
+                for _ in range(3):
+                    with pytest.raises((asyncio.TimeoutError, httpx.TimeoutException)):
+                        await downloader.download(Request(base_url + "/"))
+                pool = _shared_pool(downloader_cls, downloader)
+                return pool is None or pool.acquired == 0
+            finally:
+                await downloader.close()
+
+    assert asyncio.run(scenario()) is True
+
+
+@asynccontextmanager
+async def _stalled_body_server():
+    """/ 先发出完整响应头，再久久不发送剩余 body。"""
+
+    async def handle(reader, writer):
+        try:
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: keep-alive\r\n\r\n1")
+            await writer.drain()
+            await asyncio.sleep(5)
+        except (asyncio.IncompleteReadError, ConnectionError, asyncio.CancelledError):
+            pass
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    try:
+        yield f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+def _shared_pool(downloader_cls, downloader):
+    """返回 aiohttp 连接池的占用数视图；httpx 走 httpcore 连接池。"""
+    if downloader_cls is AioDownloader:
+        session = downloader.session
+        connector = session.connector if session is not None else None
+        if connector is None:
+            return None
+
+        class _Pool:
+            @property
+            def acquired(self):
+                return len(getattr(connector, "_acquired", ()))
+
+        return _Pool()
+    client = downloader._client
+    if client is None:
+        return None
+
+    class _Pool:
+        @property
+        def acquired(self):
+            pool = client._transport._pool
+            return sum(1 for c in pool.connections if c.has_expired() is False and c.is_available() is False)
+
+    return _Pool()
+
+
+async def _peak_concurrency(downloader_cls, concurrency):
+    tracker = {"active": 0, "peak": 0}
+
+    async def handle(reader, writer):
+        tracker["active"] += 1
+        tracker["peak"] = max(tracker["peak"], tracker["active"])
+        try:
+            await reader.readuntil(b"\r\n\r\n")
+            await asyncio.sleep(0.2)
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            await writer.drain()
+        finally:
+            tracker["active"] -= 1
+            writer.close()
+
+    # 系统 listen backlog 上限为 128，显式放大避免测试本身被操作系统截断。
+    server = await asyncio.start_server(handle, "127.0.0.1", 0, backlog=2048)
+    port = server.sockets[0].getsockname()[1]
+    downloader = _make_downloader(downloader_cls, CONCURRENCY=concurrency, USE_SESSION=True)
+    downloader.open()
+    try:
+        await asyncio.gather(
+            *(downloader.download(Request(f"http://127.0.0.1:{port}/{i}")) for i in range(concurrency))
+        )
+    finally:
+        await downloader.close()
+        server.close()
+        await server.wait_closed()
+    return tracker["peak"]
+
+
+@pytest.mark.parametrize("downloader_cls", DOWNLOADERS)
+def test_connection_pool_does_not_cap_configured_concurrency(downloader_cls):
+    # 默认连接池上限是 100，CONCURRENCY 高于它时并发会被静默截断。
+    assert asyncio.run(_peak_concurrency(downloader_cls, 120)) >= 120

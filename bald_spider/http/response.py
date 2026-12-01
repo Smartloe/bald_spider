@@ -36,7 +36,8 @@ class Response:
         except LookupError as exc:
             raise DecodeError(f"unknown encoding {self.encoding!r}: {exc}") from exc
         except UnicodeDecodeError:
-            _encoding_re = re.compile(r"charset=([\w-]+)", flags=re.I)
+            # charset 可能带引号（charset="gbk"），这是合法写法，需要剥离。
+            _encoding_re = re.compile(r"charset=[\"']?([\w-]+)", flags=re.I)
             _encoding_string = ""
             for header, value in self.headers.items():
                 if header.lower() == "content-type":

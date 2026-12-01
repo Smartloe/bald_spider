@@ -25,28 +25,44 @@ class AioDownloader(DownloaderBase):
         self.tace_config = TraceConfig()
         self.tace_config.on_request_start.append(self.request_start)
         if self._use_session:
-            self.connector = TCPConnector(ssl=self._verify_ssl)
+            self.connector = TCPConnector(ssl=self._verify_ssl, limit=self._pool_limit())
             self.session = ClientSession(
                 connector=self.connector, timeout=self._timeout, trace_configs=[self.tace_config]
             )
+
+    def _pool_limit(self) -> int:
+        # 连接池默认上限 100，高于 CONCURRENCY 时会静默截断并发；0 表示不限制。
+        concurrency = self.crawler.settings.getint("CONCURRENCY")
+        return concurrency if concurrency > 0 else 0
 
     async def download(self, request) -> Response | None:
         try:
             if self._use_session and self.session:
                 response = await self.send_request(self.session, request)
-                body = await response.content.read()
             else:
-                connector = TCPConnector(ssl=self._verify_ssl)
+                connector = TCPConnector(ssl=self._verify_ssl, limit=self._pool_limit())
                 async with ClientSession(
                     connector=connector, timeout=self._timeout, trace_configs=[self.tace_config]
                 ) as session:
                     response = await self.send_request(session, request)
-                    body = await response.content.read()
+                    body = await self._read_body(response)
+                    return self.structure_response(request, response, body)
+            body = await self._read_body(response)
         except Exception as e:
             self.logger.error(f"Error during request: {e}")
             raise e
 
         return self.structure_response(request, response, body)
+
+    @staticmethod
+    async def _read_body(response: ClientResponse) -> bytes:
+        # 读到一半失败（超时/取消）时释放连接：否则 ClientResponse 未 close，
+        # 连接槽会一直留在池里，累积超时最终耗尽连接池让后续请求永久挂起。
+        try:
+            return await response.content.read()
+        except BaseException:
+            response.close()
+            raise
 
     @staticmethod
     def structure_response(request, response, body):

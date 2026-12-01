@@ -1887,3 +1887,43 @@ def test_response_filter_allowed_codes_accept_comma_separated_strings():
     allowed = _response(request, 404)
 
     assert response_filter.process_response(request, allowed, None) is allowed
+
+
+@pytest.mark.parametrize("content_type", ['text/html; charset="gbk"', "text/html; charset='gbk'"])
+def test_response_text_accepts_quoted_charset(content_type):
+    request = Request("http://example.com", encoding="utf-8")
+    response = _response(request, headers={"Content-Type": content_type}, body="中文内容".encode("gbk"))
+
+    assert response.text == "中文内容"
+    assert response.encoding == "gbk"
+
+
+def test_download_delay_does_not_require_range_when_randomness_off():
+    delay = DownloadDelay(
+        SettingsManager({"DOWNLOAD_DELAY": 0.01, "RANDOMNESS": False, "RANDOM_RANGE": [], "LOG_LEVEL": "CRITICAL"}),
+        "CRITICAL",
+    )
+
+    asyncio.run(delay.process_request(Request("http://example.com"), None))
+
+    assert delay.delay == 0.01
+
+
+@pytest.mark.parametrize("download_delay", [-1, -0.5])
+def test_download_delay_rejects_negative_delay(download_delay):
+    from bald_spider.exceptions import NotConfigured
+
+    with pytest.raises(NotConfigured):
+        DownloadDelay(SettingsManager({"DOWNLOAD_DELAY": download_delay, "LOG_LEVEL": "CRITICAL"}), "CRITICAL")
+
+
+def test_download_delay_rejects_negative_range():
+    from bald_spider.exceptions import NotConfigured
+
+    with pytest.raises(NotConfigured):
+        DownloadDelay(
+            SettingsManager(
+                {"DOWNLOAD_DELAY": 1, "RANDOMNESS": True, "RANDOM_RANGE": (-1, 1), "LOG_LEVEL": "CRITICAL"}
+            ),
+            "CRITICAL",
+        )

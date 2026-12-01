@@ -26,6 +26,10 @@
 - `Response.json()` 统一抛出标准 `json.JSONDecodeError` 并在消息中带上 URL
 - HTTPX 下载器忽略环境代理变量，与 aiohttp 下载器保持一致
 - 周期统计日志在统计被重置后不再打印负速率
+- aiohttp 下载器在 body 读取超时/取消时关闭 `ClientResponse`，修复连接槽泄漏（多次超时后连接池耗尽会让后续请求永久挂起）
+- 两个下载器的连接池上限跟随 `CONCURRENCY`，修复默认 100 上限静默截断更高并发的问题
+- `Response.text` 支持带引号的 `charset="gbk"` 写法
+- `DownloadDelay` 只在启用随机波动时校验 `RANDOM_RANGE`，并拒绝负的延迟与范围
 
 ### 🚀 改进
 - HTTPX 下载器只构建一次 `SSLContext`，一次性 client 的创建耗时由约 10ms 降到约 1ms
