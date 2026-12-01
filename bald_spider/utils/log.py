@@ -1,41 +1,27 @@
-from logging import Formatter, StreamHandler, INFO, getLogger, DEBUG, WARNING, ERROR, CRITICAL
+from logging import Formatter, StreamHandler, INFO, getLogger
 
 LOG_FORMAT = f" %(asctime)s [%(name)s] %(levelname)s: %(message)s"
 
 
 class LoggerManager:
-    logger = {}
 
     @classmethod
     def get_logger(cls, name: str = "default", log_level=None, log_format=LOG_FORMAT):
-        key = (name, log_level)
+        # 同名 logger 在进程内是同一个对象，因此每次调用都重新应用级别与格式，
+        # 不按 (name, level) 缓存：缓存会让再次以旧级别获取时拿到被后来者改过级别的 logger。
+        _logger = getLogger(name)
+        level = log_level or INFO
 
-        def gen_logger():
-            # 使用标准的 getLogger 方法创建 logger
-            _logger = getLogger(name)
-            # 只移除本框架添加的 handler，保留用户或其他库已安装的 handler。
-            _logger.handlers = [
-                h for h in _logger.handlers if not getattr(h, "_bald_spider_handler", False)
-            ]
-
-            # 创建格式化器和处理器
-            logger_format = Formatter(log_format)
+        # 只管理本框架添加的 handler，保留用户或其他库已安装的 handler。
+        handler = next((h for h in _logger.handlers if getattr(h, "_bald_spider_handler", False)), None)
+        if handler is None:
             handler = StreamHandler()
             handler._bald_spider_handler = True
-            handler.setFormatter(logger_format)
-
-            # 设置日志级别
-            level = log_level or INFO
-            handler.setLevel(level)
-            _logger.setLevel(level)
-
-            # 添加处理器
             _logger.addHandler(handler)
-
-            cls.logger[key] = _logger
-            return _logger
-
-        return cls.logger.get(key, None) or gen_logger()
+        handler.setFormatter(Formatter(log_format))
+        handler.setLevel(level)
+        _logger.setLevel(level)
+        return _logger
 
 
 get_logger = LoggerManager.get_logger

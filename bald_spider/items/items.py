@@ -40,19 +40,15 @@ class Item(MutableMapping, metaclass=ItemMeta):
             raise AttributeError(f"use item[{key!r}]={value!r} to set field value.")
 
     def __getattr__(self, item):
+        # ItemMeta 已把 Field 从类属性中移除，字段名的属性访问会落到这里。
+        # 不拦截 __getattribute__：字段若与 keys / items 等映射方法同名，拦截会让 dict(item) 失效。
+        if item in type(self).FIELDS:
+            raise ItemAttribuError(f"use item[{item!r}] to get field value.")
         raise AttributeError(
             f"{self.__class__.__name__} does not support field: {item}."
             f"please add the `{item}` field to the {self.__class__.__name__},"
             f"and use item `{item!r}` to get field value!"
         )
-
-    def __getattribute__(self, item):
-        # 检查是否是字段访问
-        fields = super().__getattribute__("FIELDS")
-        if item in fields:
-            raise ItemAttribuError(f"use item[{item!r}] to get field value.")
-        else:
-            return super().__getattribute__(item)
 
     __str__ = __repr__
 

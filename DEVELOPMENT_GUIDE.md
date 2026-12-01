@@ -80,6 +80,7 @@ class RequestError(SpiderError):
 tests/
 ├── test_main.py            # 基础框架测试
 ├── test_regressions.py     # 回归测试（下载器/中间件/生命周期/取消）
+├── test_downloaders.py     # 内置下载器对本机临时 HTTP 服务器的真实请求测试
 ├── baidu_spider/           # 示例爬虫项目
 └── misc/                   # 独立的小脚本示例
 ```

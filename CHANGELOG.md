@@ -12,8 +12,21 @@
 - 修复异步回调返回值被静默丢弃、重定向后 `Response.url` 错位
 - 修复取消/停机时的请求丢失、主循环阻塞与资源未关闭
 - 修复 `Response.text` 非 UTF-8 解码、优先级方向、`Item` 字段继承
+- 同优先级请求改为按入队顺序出队，旧请求不再被持续入队的新请求压住
+- `REQUEST_TIMEOUT` 支持小数；此前小于 1 的值被截断为 0（httpx 立即超时，aiohttp 不超时）
+- `get_logger` 每次调用都应用传入的级别，不再返回被其他级别改写过的缓存 logger
+- `Item` 字段与 `keys` / `items` 等映射方法同名时，`dict(item)` 与日志输出不再抛异常
+- `DecodeError` 消息不再包含整个响应体
+- 下载器不再触发 httpx `data=` 与 aiohttp `verify_ssl` 的弃用警告
+- 修复 HTTPX 下载器同时设置 `cookie` 字典与 `Cookie` 头时 cookie 字典被丢弃的问题，并消除对应的弃用警告
 
 ### 🚀 改进
+- HTTPX 下载器只构建一次 `SSLContext`，一次性 client 的创建耗时由约 10ms 降到约 1ms
+- INFO 日志关闭时不再为每个 Item 执行 `pformat`
+- 新增 `tests/test_downloaders.py`，用本机临时 HTTP 服务器覆盖两个内置下载器的真实请求路径
+- 统一 black 行宽为 120（与 VS Code 配置一致）并格式化全仓库
+- 移除未使用的 `requests` 依赖
+- README 补充 `DOWNLOAD_DELAY` 按并发槽生效的说明
 - 支持异步生成器形式的 `start_requests` 与事件订阅
 - HTTPX 下载器复用连接、跟随重定向并支持关闭
 - 调度队列支持上限，为生产者提供背压（`SCHEDULER_QUEUE_SIZE`）

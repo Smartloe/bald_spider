@@ -32,7 +32,6 @@ dependencies = [
     "aiohttp>=3.13.2",
     "httpx>=0.28.1",
     "parsel>=1.10.0",
-    "requests>=2.32.5",
     "ujson>=5.11.0",
 ]
 

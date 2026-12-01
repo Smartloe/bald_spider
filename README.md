@@ -88,7 +88,7 @@ python run.py
 - 内置 `AioDownloader`（aiohttp）与 `HTTPXDownloader`（httpx），默认复用连接
 
 ### 🎯 智能调度
-- 优先级队列：`priority` 数值越大越先处理
+- 优先级队列：`priority` 数值越大越先处理，同优先级按入队顺序处理
 - 请求在调度器、下载器、处理器之间流式传递
 - 阻塞式取队列 + 空闲监视器，工作耗尽后自动退出
 
@@ -182,6 +182,7 @@ bald_spider/
 ├── tests/                         # 测试套件和示例
 │   ├── test_main.py               # 包入口测试
 │   ├── test_regressions.py        # 回归测试
+│   ├── test_downloaders.py        # 内置下载器的真实请求测试（本机临时服务器）
 │   └── baidu_spider/              # 示例爬虫项目
 │       ├── spiders/               # 爬虫实现
 │       │   ├── baidu.py
@@ -444,7 +445,7 @@ python run.py
 | `LOG_LEVEL` | `"INFO"` | 日志级别 |
 | `PROJECT_NAME` | `""` | 项目名（用于日志） |
 | `VERIFY_SSL` | `True` | 是否校验 SSL 证书 |
-| `REQUEST_TIMEOUT` | `60` | 请求超时（秒） |
+| `REQUEST_TIMEOUT` | `60` | 请求超时（秒，可为小数） |
 | `USE_SESSION` | `True` | 是否复用 HTTP 连接 |
 | `DOWNLOADER` | `AioDownloader` | 下载器类路径 |
 | `INTERVAL` | `5` | 统计日志间隔（秒） |
@@ -453,7 +454,7 @@ python run.py
 | `MIDDLEWARES` | `[]` | 启用的中间件；默认为空 |
 | `USER_AGENT` | `""` | 默认 User-Agent（配合 `DefaultHeader`） |
 | `DEFAULT_HEADERS` | `{}` | 默认请求头（配合 `DefaultHeader`） |
-| `DOWNLOAD_DELAY` | `0` | 请求间隔（秒），`0` 表示不启用延迟中间件 |
+| `DOWNLOAD_DELAY` | `0` | 每个并发槽内相邻请求的间隔（秒），`0` 表示不启用延迟中间件 |
 | `RANDOMNESS` | `True` | 延迟是否随机波动 |
 | `RANDOM_RANGE` | `(0.75, 1.25)` | 随机延迟范围系数（旧拼写 `RANDEOM_RANGE` 仍兼容） |
 | `RETRY_HTTP_CODES` | `[408, 429, 500, 503, 504, 522, 524]` | 触发重试的状态码 |
@@ -463,6 +464,8 @@ python run.py
 | `ALLOWED_CODES` | `[]` | 额外允许的状态码 |
 
 > 默认配置**不启用任何中间件**。需要重试、默认请求头、下载延迟等能力时，请在 `settings.py` 中显式配置 `MIDDLEWARES`。
+
+> `DownloadDelay` 按并发槽生效：各槽并行等待，整体吞吐约为 `CONCURRENCY / DOWNLOAD_DELAY`（请求/秒）。需要全局限速时请调低 `CONCURRENCY`，或自行实现全局限速中间件。
 
 > 统计口径：`response_received_count` 按下载尝试累加（重试的每次响应也计入），不等于去重后的请求数。
 

@@ -68,9 +68,7 @@ def test_response_text_uses_charset_from_headers():
 
 
 def test_default_header_does_not_short_circuit_request():
-    middleware = DefaultHeader(
-        user_agent="TestAgent", headers={"X-Test": "1"}, spider=None
-    )
+    middleware = DefaultHeader(user_agent="TestAgent", headers={"X-Test": "1"}, spider=None)
     request = Request("http://example.com")
 
     asyncio.run(middleware.spider_opened())
@@ -681,9 +679,7 @@ def test_item_hasattr_does_not_raise():
 
 class _DownloaderCrawler:
     def __init__(self):
-        self.settings = SettingsManager(
-            {"USE_SESSION": True, "VERIFY_SSL": False, "LOG_LEVEL": "CRITICAL"}
-        )
+        self.settings = SettingsManager({"USE_SESSION": True, "VERIFY_SSL": False, "LOG_LEVEL": "CRITICAL"})
         self.stats = SimpleNamespace(inc_value=lambda *args, **kwargs: None)
         self.subscriber = Subscriber()
         self.spider = None
@@ -897,9 +893,7 @@ def test_download_delay_supports_new_and_legacy_range_keys():
     new = DownloadDelay(SettingsManager({"DOWNLOAD_DELAY": 1}), "INFO")
     assert (new.floor, new.upper) == (0.75, 1.25)
 
-    legacy = DownloadDelay(
-        SettingsManager({"DOWNLOAD_DELAY": 1, "RANDEOM_RANGE": (2, 3)}), "INFO"
-    )
+    legacy = DownloadDelay(SettingsManager({"DOWNLOAD_DELAY": 1, "RANDEOM_RANGE": (2, 3)}), "INFO")
     assert (legacy.floor, legacy.upper) == (2, 3)
 
 
@@ -1575,3 +1569,146 @@ def test_coroutine_start_requests_generator_is_closed():
 
     assert _CoroutineWrappedStartSpider.holder["generator"] is not None
     assert _CoroutineWrappedStartSpider.closed is True
+
+
+def _drain_urls(requests):
+    async def scenario():
+        queue = SpoderPriorityQueue()
+        for request in requests:
+            await queue.put(request)
+        return [(await queue.get()).url for _ in range(len(requests))]
+
+    return asyncio.run(scenario())
+
+
+def test_same_priority_requests_dequeue_in_insertion_order():
+    urls = [f"http://example.com/{index}" for index in range(10)]
+
+    assert _drain_urls([Request(url) for url in urls]) == urls
+
+
+def test_priority_wins_and_ties_keep_insertion_order():
+    requests = [
+        Request("http://example.com/a", priority=0),
+        Request("http://example.com/b", priority=5),
+        Request("http://example.com/c", priority=0),
+        Request("http://example.com/d", priority=5),
+    ]
+
+    assert _drain_urls(requests) == [
+        "http://example.com/b",
+        "http://example.com/d",
+        "http://example.com/a",
+        "http://example.com/c",
+    ]
+
+
+def test_old_request_is_not_starved_by_steady_production():
+    async def scenario():
+        queue = SpoderPriorityQueue()
+        seeds = [Request(f"http://example.com/seed{index}") for index in range(8)]
+        for seed in seeds:
+            await queue.put(seed)
+        taken = []
+        for step in range(8):
+            taken.append(await queue.get())
+            await queue.put(Request(f"http://example.com/new{step}"))
+        return seeds, taken
+
+    seeds, taken = asyncio.run(scenario())
+
+    assert taken == seeds
+
+
+def test_get_logger_applies_level_on_every_call():
+    from bald_spider.utils.log import get_logger
+
+    name = "bald_spider_test_level_switch"
+    get_logger(name, "DEBUG")
+    get_logger(name, "INFO")
+    logger = get_logger(name, "DEBUG")
+
+    assert logger.level == logging.DEBUG
+    own_handlers = [h for h in logger.handlers if getattr(h, "_bald_spider_handler", False)]
+    assert len(own_handlers) == 1
+    assert own_handlers[0].level == logging.DEBUG
+
+
+def test_decode_error_message_stays_small_for_large_binary_body():
+    request = Request("http://example.com/image.png")
+    response = _response(
+        request,
+        headers={"Content-Type": "image/png"},
+        body=bytes(range(256)) * 4096,
+    )
+
+    with pytest.raises(DecodeError) as excinfo:
+        _ = response.text
+
+    assert len(str(excinfo.value)) < 500
+
+
+class _CountingItem(Item):
+    url = Field()
+    rendered = []
+
+    def __repr__(self):
+        type(self).rendered.append(1)
+        return "counting-item-repr"
+
+    __str__ = __repr__
+
+
+def _processor_with_log_level(log_level):
+    crawler = SimpleNamespace(
+        settings=SettingsManager({"LOG_LEVEL": log_level}),
+        stats=SimpleNamespace(inc_value=lambda *args, **kwargs: None),
+        spider="spider",
+        subscriber=Subscriber(),
+        engine=None,
+    )
+    return Processor(crawler)
+
+
+def test_item_is_not_rendered_when_info_logging_is_disabled():
+    _CountingItem.rendered.clear()
+    processor = _processor_with_log_level("WARNING")
+
+    asyncio.run(processor._process_item(_CountingItem(url="http://example.com")))
+
+    assert _CountingItem.rendered == []
+
+
+def test_item_is_logged_when_info_logging_is_enabled(caplog):
+    processor = _processor_with_log_level("INFO")
+
+    with caplog.at_level(logging.INFO):
+        asyncio.run(processor._process_item(_CountingItem(url="http://example.com")))
+
+    assert "Item processed: counting-item-repr" in caplog.text
+
+
+class _MappingNamedItem(Item):
+    keys = Field()
+    items = Field()
+    url = Field()
+
+
+def test_item_field_named_like_mapping_method_keeps_mapping_working():
+    item = _MappingNamedItem()
+    item["keys"] = 1
+    item["items"] = 2
+
+    assert dict(item) == {"keys": 1, "items": 2}
+    assert item.to_dict() == {"keys": 1, "items": 2}
+    assert list(item.items()) == [("keys", 1), ("items", 2)]
+
+
+def test_item_field_attribute_access_points_to_subscript_syntax():
+    from bald_spider.exceptions import ItemAttribuError
+
+    item = _MappingNamedItem()
+    item["url"] = "http://example.com"
+
+    with pytest.raises(ItemAttribuError, match=r"use item\['url'\]"):
+        item.url

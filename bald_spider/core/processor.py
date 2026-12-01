@@ -69,8 +69,8 @@ class Processor:
     async def _process_item(self, item: Item):
         self.crawler.stats.inc_value("item_successful_count")
         await self.crawler.subscriber.notify(item_successful, item, self.crawler.spider)
-        # 使用异步日志替代同步print，避免阻塞事件循环
-        self.logger.info(f"Item processed: {item}")
+        # 惰性格式化：INFO 被关闭时不为每个 Item 执行 pformat。
+        self.logger.info("Item processed: %s", item)
 
     async def enqueue(self, output: Request | Item):
         await self.queue.put(output)

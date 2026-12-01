@@ -1,3 +1,5 @@
+import ssl
+
 from bald_spider import Response
 from bald_spider.core.downloader import DownloaderBase
 import httpx
@@ -9,29 +11,61 @@ class HTTPXDownloader(DownloaderBase):
         self._client: httpx.AsyncClient | None = None
         self._timeout: httpx.Timeout | None = None
         self._verify_ssl: bool = True
+        self._ssl_context: ssl.SSLContext | None = None
         self._use_session: bool = False
 
     def open(self):
         super().open()
-        request_timeout = self.crawler.settings.getint("REQUEST_TIMEOUT")
+        request_timeout = self.crawler.settings.getfloat("REQUEST_TIMEOUT")
         self._timeout = httpx.Timeout(timeout=request_timeout)
         self._verify_ssl = self.crawler.settings.getbool("VERIFY_SSL")
+        # SSLContext 只构建一次并在所有 client 间共享：加载 CA 证书约需 10ms 且是同步操作，
+        # 一次性 client（USE_SESSION=False 或 per-request 代理）若各自构建会阻塞事件循环。
+        self._ssl_context = httpx.create_ssl_context(verify=self._verify_ssl)
         self._use_session = self.crawler.settings.getbool("USE_SESSION")
         if self._use_session:
-            self._client = httpx.AsyncClient(
-                timeout=self._timeout,
-                verify=self._verify_ssl,
-                follow_redirects=True,
-            )
+            self._client = self._new_client()
+
+    def _new_client(self, proxy=None) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            timeout=self._timeout,
+            proxy=proxy,
+            verify=self._ssl_context,
+            follow_redirects=True,
+        )
+
+    @staticmethod
+    def _body_kwargs(body) -> dict:
+        # httpx 用 content 传原始 str/bytes，用 data 传表单映射；空 body 不传。
+        if not body:
+            return {}
+        if isinstance(body, (str, bytes)):
+            return {"content": body}
+        return {"data": body}
+
+    @staticmethod
+    def _request_headers(request) -> dict:
+        # httpx 的 per-request cookies 参数已弃用，且与显式 Cookie 头同时出现时会丢掉 cookie 字典。
+        # 这里在副本上合并为 Cookie 头：不改动 Request（重试会复用同一对象），也不写入 client 的 cookie jar。
+        headers = dict(request.headers)
+        if request.cookie:
+            pairs = [f"{name}={value}" for name, value in request.cookie.items()]
+            for key in list(headers):
+                if key.lower() == "cookie":
+                    existing = headers.pop(key)
+                    if existing:
+                        pairs.insert(0, existing)
+                    break
+            headers["Cookie"] = "; ".join(pairs)
+        return headers
 
     async def _request(self, client, request):
         self.logger.debug(f"request downloading: {request.url}, method: {request.method}")
         response = await client.request(
             method=request.method,
             url=request.url,
-            headers=request.headers,
-            cookies=request.cookie,
-            data=request.body,
+            headers=self._request_headers(request),
+            **self._body_kwargs(request.body),
         )
         body = await response.aread()
         return response, body
@@ -42,12 +76,7 @@ class HTTPXDownloader(DownloaderBase):
                 response, body = await self._request(self._client, request)
             else:
                 # 指定了 per-request 代理时无法复用共享 client，退化为一次性 client。
-                async with httpx.AsyncClient(
-                    timeout=self._timeout,
-                    proxy=request.proxy,
-                    verify=self._verify_ssl,
-                    follow_redirects=True,
-                ) as client:
+                async with self._new_client(proxy=request.proxy) as client:
                     response, body = await self._request(client, request)
         except Exception as e:
             self.logger.error(f"Error during request: {e}")

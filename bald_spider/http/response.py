@@ -43,7 +43,10 @@ class Response:
                     break
             _encoding = _encoding_re.search(_encoding_string)
             if not _encoding:
-                raise DecodeError(f"can not decode {self.body} with {self.encoding}")
+                # 不把响应体拼进消息：二进制响应可达数 MB，会原样进入日志与 traceback。
+                raise DecodeError(
+                    f"can not decode response body ({len(self.body)} bytes) of {self.url} with {self.encoding}"
+                )
             self.encoding = _encoding.group(1)
             try:
                 self._text_cache = self.body.decode(self.encoding)

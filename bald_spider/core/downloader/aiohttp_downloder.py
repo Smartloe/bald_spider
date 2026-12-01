@@ -18,14 +18,14 @@ class AioDownloader(DownloaderBase):
 
     def open(self):
         super().open()
-        request_timeout = self.crawler.settings.getint("REQUEST_TIMEOUT")
+        request_timeout = self.crawler.settings.getfloat("REQUEST_TIMEOUT")
         self._timeout = ClientTimeout(total=request_timeout)
         self._verify_ssl = self.crawler.settings.getbool("VERIFY_SSL")
         self._use_session = self.crawler.settings.getbool("USE_SESSION")
         self.tace_config = TraceConfig()
         self.tace_config.on_request_start.append(self.request_start)
         if self._use_session:
-            self.connector = TCPConnector(verify_ssl=self._verify_ssl)
+            self.connector = TCPConnector(ssl=self._verify_ssl)
             self.session = ClientSession(
                 connector=self.connector, timeout=self._timeout, trace_configs=[self.tace_config]
             )
@@ -36,7 +36,7 @@ class AioDownloader(DownloaderBase):
                 response = await self.send_request(self.session, request)
                 body = await response.content.read()
             else:
-                connector = TCPConnector(verify_ssl=self._verify_ssl)
+                connector = TCPConnector(ssl=self._verify_ssl)
                 async with ClientSession(
                     connector=connector, timeout=self._timeout, trace_configs=[self.tace_config]
                 ) as session:
