@@ -95,9 +95,7 @@ class Engine:
         self.processor.start()
         interval = self.settings.getfloat("INTERVAL")
         if interval > 0:
-            self.interval_log_task = asyncio.create_task(
-                self.scheduler.interval_log(interval)
-            )
+            self.interval_log_task = asyncio.create_task(self.scheduler.interval_log(interval))
         self.start_requests_task = asyncio.create_task(self._enqueue_start_requests())
         self.exit_monitor_task = asyncio.create_task(self._monitor_exit())
         try:
@@ -249,9 +247,7 @@ class Engine:
         acquire = asyncio.create_task(self.task_manager.semaphore.acquire())
         stop = asyncio.create_task(self._stop_event.wait())
         try:
-            done, pending = await asyncio.wait(
-                {acquire, stop}, return_when=asyncio.FIRST_COMPLETED
-            )
+            done, pending = await asyncio.wait({acquire, stop}, return_when=asyncio.FIRST_COMPLETED)
         except asyncio.CancelledError:
             for task in (acquire, stop):
                 if not task.done():
@@ -271,11 +267,7 @@ class Engine:
             if acquire.done() and not acquire.cancelled() and acquire.exception() is None:
                 self.task_manager.semaphore.release()
             return False
-        return (
-            acquire.done()
-            and not acquire.cancelled()
-            and acquire.exception() is None
-        )
+        return acquire.done() and not acquire.cancelled() and acquire.exception() is None
 
     async def _fetch(self, request):
         async def _success(_response):

@@ -24,10 +24,7 @@ class Subscriber:
         awaitables = []
         for receiver in receivers:
             call = getattr(receiver, "__call__", None)
-            if not (
-                inspect.iscoroutinefunction(receiver)
-                or inspect.iscoroutinefunction(call)
-            ):
+            if not (inspect.iscoroutinefunction(receiver) or inspect.iscoroutinefunction(call)):
                 # 同步订阅者直接跳过（不执行），避免拖垮 Processor 等调用方。
                 self.logger.error(f"subscriber {receiver!r} must be a coroutine function")
                 continue

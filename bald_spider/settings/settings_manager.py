@@ -46,15 +46,15 @@ class SettingsManager(MutableMapping):
     def getbool(self, name: str, default: bool = False) -> bool:
         """获取布尔类型的设置值，支持多种布尔值格式"""
         got = self.get(name, default)
-        
+
         # 如果是 None，返回默认值
         if got is None:
             return default
-            
+
         # 如果已经是布尔类型，直接返回
         if isinstance(got, bool):
             return got
-            
+
         try:
             # 尝试将数字字符串转换为布尔值
             int_val = int(got)
@@ -80,18 +80,18 @@ class SettingsManager(MutableMapping):
         if default is None:
             default = []
         value = self.get(name, default)
-        
+
         if value is None:
             return default
-            
+
         if isinstance(value, str):
             # 将逗号分隔的字符串拆分为列表
             value = [item.strip() for item in value.split(",") if item.strip()]
-            
-        if not hasattr(value, '__iter__') or isinstance(value, (str, bytes)):
+
+        if not hasattr(value, "__iter__") or isinstance(value, (str, bytes)):
             # 如果不是可迭代对象（除了字符串），包装成列表
             return [value]
-            
+
         return list(value)
 
     def getdict(self, name: str, default: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -99,26 +99,23 @@ class SettingsManager(MutableMapping):
         if default is None:
             default = {}
         value = self.get(name, default)
-        
+
         if value is None:
             return default
-            
+
         if isinstance(value, str):
             try:
                 value = json.loads(value)
             except json.JSONDecodeError as e:
-                raise ValueError(
-                    f"Invalid JSON string for setting '{name}': {value}. "
-                    f"Error: {e}"
-                )
-                
+                raise ValueError(f"Invalid JSON string for setting '{name}': {value}. " f"Error: {e}")
+
         if not isinstance(value, dict):
             # 尝试转换为字典，如果失败则返回默认值
             try:
                 return dict(value)
             except (TypeError, ValueError):
                 return default
-                
+
         return value
 
     def __contains__(self, item: str) -> bool:
@@ -166,11 +163,11 @@ class SettingsManager(MutableMapping):
     def update_values(self, values: Optional[Dict[str, Any]]) -> None:
         """批量更新设置值"""
         if values is not None:
-            if not hasattr(values, 'items'):
+            if not hasattr(values, "items"):
                 raise TypeError(f"Expected dict-like object, got {type(values).__name__}")
             for key, value in values.items():
                 self.set(key, value)
 
-    def copy(self) -> 'SettingsManager':
+    def copy(self) -> "SettingsManager":
         """返回设置管理器的深拷贝"""
         return deepcopy(self)
