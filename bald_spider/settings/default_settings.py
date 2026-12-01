@@ -2,6 +2,8 @@
 defult config
 """
 
+from typing import Any
+
 CONCURRENCY = 16
 LOG_LEVEL = "INFO"
 PROJECT_NAME = ""
@@ -14,9 +16,9 @@ STATS_DUMP = True
 # 调度队列上限（0 表示不限制）；用于为生产者提供背压
 SCHEDULER_QUEUE_SIZE = 1000
 # middlewares
-MIDDLEWARES = []
+MIDDLEWARES: list[Any] = []
 USER_AGENT = ""
-DEFAULT_HEADERS = {}
+DEFAULT_HEADERS: dict[str, str] = {}
 # download delay
 DOWNLOAD_DELAY = 0
 RANDOMNESS = True
@@ -25,5 +27,5 @@ RANDOM_RANGE = (0.75, 1.25)
 RETRY_HTTP_CODES = [408, 429, 500, 503, 504, 522, 524]
 IGNORE_HTTP_CODES = [403, 404]
 MAX_RETRY_TIMES = 2
-RETRY_EXCEPTIONS = []
-ALLOWED_CODES = []
+RETRY_EXCEPTIONS: list[Any] = []
+ALLOWED_CODES: list[int] = []

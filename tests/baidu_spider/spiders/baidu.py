@@ -1,9 +1,6 @@
-import asyncio
 from bald_spider import Request
-from bald_spider import event
 from bald_spider.spider import Spider
 from tests.baidu_spider.items import BaiduItem
-from bald_spider.event import spider_error
 
 
 class BaiduSpider(Spider):
@@ -14,14 +11,14 @@ class BaiduSpider(Spider):
 
     async def parse(self, response):
         # 减少请求数量，避免指数级爆炸
-        for i in range(1):  # 改为1个
+        for _ in range(1):  # 改为1个
             url = "https://www.baidu.com"
             request = Request(url, callback=self.parse_page)
             yield request
 
     async def parse_page(self, response):
         # 减少请求数量，使用正确的URL
-        for i in range(2):  # 改为2个
+        for _ in range(2):  # 改为2个
             meta = {"dont_retry": True}
             url = "https://www.baidu.com"  # 修复URL
             request = Request(url, callback=self.parse_detail, meta=meta)

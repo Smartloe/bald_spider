@@ -2,9 +2,9 @@
 
 一个现代化的 Python 异步网络爬虫框架，专为高性能、可扩展的网络爬取而设计。基于 asyncio 构建，提供简洁而强大的 API。
 
+[![CI](https://github.com/Smartloe/bald_spider/actions/workflows/ci.yml/badge.svg)](https://github.com/Smartloe/bald_spider/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://python.org)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Build](https://img.shields.io/badge/Build-Modern%20Python-yellow.svg)](pyproject.toml)
 
 ## 🚀 快速开始
 
@@ -422,10 +422,32 @@ uv run pytest -v
 uv run pytest tests/test_regressions.py
 ```
 
-### 代码格式化
+### 代码质量检查
 
 ```bash
-uv run black .
+# 格式检查
+uv run black --check .
+
+# Lint
+uv run ruff check .
+
+# 类型检查
+uv run mypy
+
+# 覆盖率（低于 84% 会失败）
+uv run pytest --cov=bald_spider --cov-report=term-missing
+```
+
+CI 会在 Python 3.11 / 3.12 / 3.13 上执行以上全部检查。
+
+### pre-commit
+
+```bash
+# 安装 git hook（提交前自动运行 ruff / black / mypy）
+uv run pre-commit install
+
+# 手动跑一遍全部文件
+uv run pre-commit run --all-files
 ```
 
 ### 运行示例

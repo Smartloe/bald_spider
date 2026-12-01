@@ -1,8 +1,10 @@
 import ssl
+from typing import cast
+
+import httpx
 
 from bald_spider import Response
 from bald_spider.core.downloader import DownloaderBase
-import httpx
 
 
 class HTTPXDownloader(DownloaderBase):
@@ -30,7 +32,8 @@ class HTTPXDownloader(DownloaderBase):
         return httpx.AsyncClient(
             timeout=self._timeout,
             proxy=proxy,
-            verify=self._ssl_context,
+            # _ssl_context 在 open() 中构建；_new_client 只在 open() 之后被调用。
+            verify=cast(ssl.SSLContext, self._ssl_context),
             follow_redirects=True,
             # 连接池默认上限 100 会静默截断更高的 CONCURRENCY；None 表示不限制（默认值 0 会等于零连接）。
             limits=httpx.Limits(max_connections=None),

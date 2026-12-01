@@ -1,6 +1,5 @@
 from bald_spider.http.request import Request
 from bald_spider.spider import Spider
-import asyncio
 
 
 class BaiduSpider2(Spider):
@@ -9,14 +8,14 @@ class BaiduSpider2(Spider):
 
     async def parse(self, response):
         print(f"parse {response}")
-        for i in range(10):
+        for _ in range(10):
             url = "https://www.baidu.com"
             request = Request(url, callback=self.parse_page)
             yield request
 
     def parse_page(self, response):
         print("parse_page", response)
-        for i in range(10):
+        for _ in range(10):
             url = "https://www.baidu.com"
             request = Request(url, callback=self.parse_detail)
             yield request

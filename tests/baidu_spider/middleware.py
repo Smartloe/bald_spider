@@ -1,7 +1,4 @@
-from bald_spider.exceptions import IgnoreRequest
-from bald_spider.middleware import BaseMiddleware, retry
-import random
-from asyncio import sleep
+from bald_spider.middleware import BaseMiddleware
 
 
 class TestMiddlware(BaseMiddleware):

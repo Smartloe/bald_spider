@@ -1,5 +1,6 @@
+from aiohttp import BaseConnector, ClientResponse, ClientSession, ClientTimeout, TCPConnector, TraceConfig
+
 from bald_spider import Response
-from aiohttp import ClientSession, TCPConnector, BaseConnector, ClientTimeout, ClientResponse, TraceConfig
 from bald_spider.core.downloader import DownloaderBase
 from bald_spider.exceptions import RequestMethodError
 
@@ -10,10 +11,10 @@ class AioDownloader(DownloaderBase):
         super().__init__(crawler)
         self.session: ClientSession | None = None
         self.connector: BaseConnector | None = None
-        self._verify_ssl: bool | None = None
+        self._verify_ssl: bool = True
         self._timeout: ClientTimeout | None = None
         self._use_session: bool | None = None
-        self.tace_config: TraceConfig | None = None
+        self.tace_config: TraceConfig = TraceConfig()
         self.request_method = {"get": self._get, "post": self._post}
 
     def open(self):
@@ -79,7 +80,7 @@ class AioDownloader(DownloaderBase):
         try:
             sender = self.request_method[request.method.lower()]
         except KeyError:
-            raise RequestMethodError(f"{request.method.lower()} is not supported.")
+            raise RequestMethodError(f"{request.method.lower()} is not supported.") from None
         return await sender(session, request)
 
     @staticmethod

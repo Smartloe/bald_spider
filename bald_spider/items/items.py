@@ -1,6 +1,7 @@
+from collections.abc import MutableMapping
 from copy import deepcopy
 from pprint import pformat
-from collections.abc import MutableMapping
+
 from bald_spider.exceptions import ItemAttribuError, ItemInError
 from bald_spider.items import Field, ItemMeta
 
@@ -10,7 +11,7 @@ class Item(MutableMapping, metaclass=ItemMeta):
     FIELDS: dict
 
     def __init__(self, *args, **kwargs) -> None:
-        self._values = {}
+        self._values: dict = {}
         if args:
             raise ItemInError(f"{self.__class__.__name__} : position args is not suppored,use keywords args.")
         if kwargs:

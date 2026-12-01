@@ -1,7 +1,10 @@
 from contextlib import aclosing
-from inspect import isgenerator, isasyncgen
-from typing import Callable
+from inspect import isasyncgen, isgenerator
+
 from bald_spider.exceptions import TransformTypeError
+from bald_spider.utils.log import get_logger
+
+logger = get_logger(__name__)
 
 
 async def transform(func_reuslt):
@@ -15,7 +18,7 @@ async def transform(func_reuslt):
                 try:
                     func_reuslt.close()
                 except Exception:
-                    pass
+                    logger.debug("failed to close generator %r", func_reuslt, exc_info=True)
         elif isasyncgen(func_reuslt):
             async with aclosing(func_reuslt) as generator:
                 async for r in generator:

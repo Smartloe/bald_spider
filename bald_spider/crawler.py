@@ -1,16 +1,17 @@
 import asyncio
 import signal
+from typing import Final
+
 from bald_spider.core.engine import Engine
 from bald_spider.event import spider_closed, spider_opened
-from bald_spider.spider import Spider
-from typing import Final, Set, Type
-from bald_spider.settings.settings_manager import SettingsManager
 from bald_spider.exceptions import SpiderTypeError
+from bald_spider.settings.settings_manager import SettingsManager
+from bald_spider.spider import Spider
 from bald_spider.stats_collector import StatsCollector
 from bald_spider.subscriber import Subscriber
-from bald_spider.utils.project import merge_settings
-from bald_spider.utils.log import get_logger
 from bald_spider.utils.date import now
+from bald_spider.utils.log import get_logger
+from bald_spider.utils.project import merge_settings
 
 logger = get_logger(__name__)
 
@@ -62,8 +63,8 @@ class Crawler:
 class CrawlerProcess:
 
     def __init__(self, settings=None):
-        self.crawlers: Final[Set] = set()
-        self._active: Final[Set] = set()
+        self.crawlers: Final[set] = set()
+        self._active: Final[set] = set()
         self.settings = settings if settings is not None else SettingsManager()
         self._previous_sigint = None
         self._signal_installed = False
@@ -90,7 +91,7 @@ class CrawlerProcess:
             self._signal_installed = False
             self._previous_sigint = None
 
-    async def crawl(self, spider: Type[Spider]):
+    async def crawl(self, spider: type[Spider]):
         crawler: Crawler = self._create_crawler(spider)
         self.crawlers.add(crawler)
         task = self._crawl(crawler)
@@ -132,4 +133,4 @@ class CrawlerProcess:
                 crawler.engine.close_reason = "ctrl + c"
             if crawler.stats is not None and crawler.spider is not None:
                 crawler.stats.close_spider(crawler.spider, "ctrl + c")
-        logger.warning(f"spiders received `ctrl + c` signal, closed.")
+        logger.warning("spiders received `ctrl + c` signal, closed.")

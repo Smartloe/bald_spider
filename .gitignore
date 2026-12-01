@@ -8,3 +8,20 @@ wheels/
 
 # Virtual environments
 .venv
+.env
+
+# Test / coverage / type-check artifacts
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# IDE and agent tooling
+.idea/
+.kwaipilot/
+.codeflicker/
+
+# OS files
+.DS_Store

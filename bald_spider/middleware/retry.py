@@ -5,11 +5,11 @@
 3、请求期间报错的,我们需要手机这些错误,当捕获到这些异常的时候,就需要去进行重新请求.
 """
 
-from typing import List
 import builtins
 from asyncio.exceptions import TimeoutError
+
 from aiohttp import ClientConnectionError, ClientConnectorError, ClientResponseError
-from aiohttp.client_exceptions import ClientPayloadError, ClientConnectorSSLError
+from aiohttp.client_exceptions import ClientConnectorSSLError, ClientPayloadError
 from httpx import (
     ConnectError,
     ConnectTimeout,
@@ -19,6 +19,7 @@ from httpx import (
     RemoteProtocolError,
     WriteTimeout,
 )
+
 from bald_spider.stats_collector import StatsCollector
 from bald_spider.utils.log import get_logger
 from bald_spider.utils.project import load_class
@@ -80,10 +81,10 @@ class Retry:
     def __init__(
         self,
         *,
-        retry_http_codes: List,
-        ignore_http_codes: List,
+        retry_http_codes: list,
+        ignore_http_codes: list,
         max_retry_times: int,
-        retry_exceptions: List,
+        retry_exceptions: list,
         stats: StatsCollector,
         log_level=None,
     ):
@@ -128,7 +129,7 @@ class Retry:
             retry_times += 1
             self.logger.info(f"{spider} {request} {reason} retry {retry_times} time ...")
             request.meta["retry_times"] = retry_times
-            self.stats.inc_value(f"retry_count")
+            self.stats.inc_value("retry_count")
             return request
         else:
             self.logger.warning(f"{spider} {request} {reason} retry max {self.max_retry_times} times, give up.")

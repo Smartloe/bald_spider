@@ -6,7 +6,7 @@
 
 ```bash
 # 使用 uv（推荐）
-uv sync
+uv sync --extra dev
 
 # 或使用 pip
 pip install -e ".[dev]"
@@ -15,9 +15,11 @@ pip install -e ".[dev]"
 ### 开发工具
 
 - **uv** - 现代 Python 包管理器
-- **pytest** - 测试框架
+- **pytest / pytest-cov** - 测试框架与覆盖率
 - **black** - 代码格式化
-- **mypy** - 类型检查（可选）
+- **ruff** - Lint 与导入排序
+- **mypy** - 静态类型检查（CI 强制）
+- **pre-commit** - 提交前自动检查
 
 ## 📝 编码规范
 
@@ -26,16 +28,17 @@ pip install -e ".[dev]"
 - 推荐使用最新稳定版本
 
 ### 类型注解
-所有公共接口都必须包含类型注解：
+所有公共接口都必须包含类型注解，CI 会运行 mypy：
 
 ```python
-from typing import Optional, Generator, Callable, Dict, Any
+from collections.abc import Callable, Iterator
+from typing import Any
 
 def example_function(
-    url: str, 
-    headers: Optional[Dict[str, str]] = None,
-    callback: Optional[Callable[[str], Any]] = None
-) -> Generator[Request, None, None]:
+    url: str,
+    headers: dict[str, str] | None = None,
+    callback: Callable[[str], Any] | None = None,
+) -> Iterator[Request]:
     pass
 ```
 
@@ -280,6 +283,12 @@ class CustomDownloader(DownloaderBase):
 - [ ] 测试通过了所有检查
 - [ ] 包含集成测试
 
+### 自动化检查
+- [ ] `uv run black --check .` 通过
+- [ ] `uv run ruff check .` 通过
+- [ ] `uv run mypy` 通过
+- [ ] `uv run pytest --cov=bald_spider` 通过，且覆盖率不低于 84%
+
 ### 安全性
 - [ ] 没有硬编码的敏感信息
 - [ ] 正确处理用户输入
@@ -301,10 +310,11 @@ chore: 构建过程或辅助工具的变动
 
 ### 版本发布
 
-1. 更新 `pyproject.toml` 中的版本号
+1. 更新 `bald_spider/__init__.py` 中的 `__version__`（`pyproject.toml` 通过 hatch 动态读取，不要重复维护）
 2. 更新 `CHANGELOG.md`
-3. 创建 git tag
-4. 构建和发布包
+3. 确认 CI 全绿
+4. 创建 git tag 并推送
+5. 构建和发布包
 
 ```bash
 # 构建包

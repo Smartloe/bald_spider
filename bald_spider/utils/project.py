@@ -1,9 +1,10 @@
-from inspect import iscoroutinefunction
-import sys
-from typing import Callable
-from bald_spider.settings.settings_manager import SettingsManager
 import os
+import sys
+from collections.abc import Callable
 from importlib import import_module
+from inspect import iscoroutinefunction
+
+from bald_spider.settings.settings_manager import SettingsManager
 
 
 async def common_call(func: Callable, *args, **kwargs):
@@ -34,7 +35,7 @@ def get_settings(settings="settings"):
 
 def merge_settings(spider, settings):
     if hasattr(spider, "custom_settings"):
-        custom_settings = getattr(spider, "custom_settings")
+        custom_settings = spider.custom_settings
         settings.update_values(custom_settings)
 
 
@@ -48,6 +49,6 @@ def load_class(_path):
     mod = import_module(module)
     try:
         cls = getattr(mod, name)
-    except AttributeError:
-        raise NameError(f"Module {module!r} doesn't define any object named {name!r}")
+    except AttributeError as exc:
+        raise NameError(f"Module {module!r} doesn't define any object named {name!r}") from exc
     return cls

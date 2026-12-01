@@ -44,6 +44,11 @@
 - 中间件 `process_exception` 语义收紧：仅 `True` 表示已处理
 - 可中断信号量，`Ctrl+C` 可及时退出
 - 新增多项回归测试（覆盖引擎退出、取消、背压、中间件语义等）
+- 新增 GitHub Actions CI：在 Python 3.11 / 3.12 / 3.13 矩阵上运行 black、ruff、mypy 与 pytest + coverage
+- 引入 ruff、mypy、pytest-cov、pre-commit，并统一分支覆盖率门槛（84%）
+- 补全打包元数据（license、authors、classifiers、urls）；版本号改为从 `bald_spider/__init__.py` 单一来源读取，并新增 `py.typed`
+- 新增 `SettingsManager`、`utils.project` 与 `ResponseCodeStats` 的测试，提升相关模块覆盖率
+- 清理全仓库 ruff / mypy 问题（导入排序、现代类型注解、异常链、无用导入等）
 
 ## [0.1.0] - 2024-11-24
 

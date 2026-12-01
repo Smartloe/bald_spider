@@ -1,5 +1,5 @@
-from bald_spider.utils.log import get_logger
 from bald_spider.exceptions import IgnoreRequest
+from bald_spider.utils.log import get_logger
 
 
 class ResponseFilter:
@@ -18,4 +18,4 @@ class ResponseFilter:
             return response
         if response.status_code in self.allowed_codes:
             return response
-        raise IgnoreRequest(f"response_status/non-200")
+        raise IgnoreRequest("response_status/non-200")

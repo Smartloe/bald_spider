@@ -1,9 +1,26 @@
 [project]
 name = "bald-spider"
-version = "0.1.0"
+dynamic = ["version"]
 description = "A Python web scraping framework"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "陈希瑞" },
+]
+keywords = ["scrapy", "crawler", "spider", "asyncio", "web-scraping"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP",
+    "Typing :: Typed",
+]
 dependencies = [
     "aiohttp>=3.13.2",
     "httpx>=0.28.1",
@@ -14,12 +31,25 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "black>=25.9.0",
+    "mypy>=1.14.0",
+    "pre-commit>=4.0.0",
     "pytest>=8.4.2",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.9.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Smartloe/bald_spider"
+Repository = "https://github.com/Smartloe/bald_spider"
+Issues = "https://github.com/Smartloe/bald_spider/issues"
+Changelog = "https://github.com/Smartloe/bald_spider/blob/master/CHANGELOG.md"
+
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "bald_spider/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["bald_spider"]
@@ -35,6 +65,47 @@ addopts = [
     "--strict-markers",
     "--strict-config",
 ]
+markers = [
+    "slow: marks tests as slow",
+    "integration: marks tests that use real sockets or subprocesses",
+]
+
+[tool.coverage.run]
+source = ["bald_spider"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 84
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["bald_spider", "tests"]
+extend-exclude = ["tests/misc"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF", "S"]
+ignore = ["B008", "RUF001", "RUF002", "RUF003", "RUF012"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bald_spider", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"tests/baidu_spider/**" = ["S101", "S311"]
+"bald_spider/middleware/download_delay.py" = ["S311"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["bald_spider"]
+show_error_codes = true
+pretty = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
 
 [tool.black]
 line-length = 120

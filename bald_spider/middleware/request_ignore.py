@@ -1,6 +1,6 @@
-from bald_spider.utils.log import get_logger
-from bald_spider.exceptions import IgnoreRequest
 from bald_spider.event import ignore_request
+from bald_spider.exceptions import IgnoreRequest
+from bald_spider.utils.log import get_logger
 
 
 class RequestIngore:
@@ -16,7 +16,7 @@ class RequestIngore:
 
     async def request_ignore(self, exc, request, _spider):
         self.logger.info(f"{request} ignored.")
-        self.stats.inc_value(f"request_ignore_count")
+        self.stats.inc_value("request_ignore_count")
         reason = exc.msg
         if reason:
             self.stats.inc_value(f"request_ignore_count/{reason}")

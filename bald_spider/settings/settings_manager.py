@@ -1,9 +1,10 @@
+import json
+from collections.abc import MutableMapping
 from copy import deepcopy
 from importlib import import_module
-import json
-from typing import Any, Dict, List, Union, Optional
+from typing import Any
+
 from bald_spider.settings import default_settings
-from collections.abc import MutableMapping
 
 
 class SettingsManager(MutableMapping):
@@ -12,9 +13,9 @@ class SettingsManager(MutableMapping):
     继承自MutableMapping，使其具备类似字典的操作能力
     """
 
-    def __init__(self, values: Optional[Dict[str, Any]] = None):
+    def __init__(self, values: dict[str, Any] | None = None):
         """初始化设置管理器"""
-        self.attributes: Dict[str, Any] = {}  # 存储所有设置的字典
+        self.attributes: dict[str, Any] = {}  # 存储所有设置的字典
         self.set_settings(default_settings)  # 加载默认设置
         self.update_values(values)  # 更新用户自定义设置
 
@@ -59,7 +60,7 @@ class SettingsManager(MutableMapping):
             # 尝试将数字字符串转换为布尔值
             int_val = int(got)
             return bool(int_val)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as exc:
             # 处理文本形式的布尔值
             str_val = str(got).lower()
             if str_val in ("true", "1", "yes", "on"):
@@ -72,10 +73,10 @@ class SettingsManager(MutableMapping):
                 f"Supported values are: "
                 f"• True values: 1, '1', True, 'true', 'TRUE', 'yes', 'on'"
                 f"• False values: 0, '0', False, 'false', 'FALSE', 'no', 'off'"
-                f"Received type: {type(got).__name__}, value: {repr(got)}"
-            )
+                f"Received type: {type(got).__name__}, value: {got!r}"
+            ) from exc
 
-    def getlist(self, name: str, default: Optional[List[Any]] = None) -> List[Any]:
+    def getlist(self, name: str, default: list[Any] | None = None) -> list[Any]:
         """获取列表类型的设置值，支持逗号分隔的字符串自动转换为列表"""
         if default is None:
             default = []
@@ -94,7 +95,7 @@ class SettingsManager(MutableMapping):
 
         return list(value)
 
-    def getdict(self, name: str, default: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def getdict(self, name: str, default: dict[str, Any] | None = None) -> dict[str, Any]:
         """获取字典类型的设置值，支持JSON字符串自动转换为字典"""
         if default is None:
             default = {}
@@ -107,7 +108,7 @@ class SettingsManager(MutableMapping):
             try:
                 value = json.loads(value)
             except json.JSONDecodeError as e:
-                raise ValueError(f"Invalid JSON string for setting '{name}': {value}. " f"Error: {e}")
+                raise ValueError(f"Invalid JSON string for setting '{name}': {value}. " f"Error: {e}") from e
 
         if not isinstance(value, dict):
             # 尝试转换为字典，如果失败则返回默认值
@@ -118,9 +119,9 @@ class SettingsManager(MutableMapping):
 
         return value
 
-    def __contains__(self, item: str) -> bool:
+    def __contains__(self, item: object) -> bool:
         """检查设置键是否存在"""
-        return item in self.attributes
+        return isinstance(item, str) and item in self.attributes
 
     def __setitem__(self, key: str, value: Any) -> None:
         """设置配置值"""
@@ -138,7 +139,7 @@ class SettingsManager(MutableMapping):
         """删除配置项的别名方法"""
         del self.attributes[key]
 
-    def set_settings(self, module: Union[str, Any]) -> None:
+    def set_settings(self, module: str | Any) -> None:
         """从模块加载设置，只加载大写的变量"""
         if isinstance(module, str):
             module = import_module(module)  # 如果是字符串，导入对应的模块
@@ -160,7 +161,7 @@ class SettingsManager(MutableMapping):
         """返回设置的数量"""
         return len(self.attributes)
 
-    def update_values(self, values: Optional[Dict[str, Any]]) -> None:
+    def update_values(self, values: dict[str, Any] | None) -> None:
         """批量更新设置值"""
         if values is not None:
             if not hasattr(values, "items"):

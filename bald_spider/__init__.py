@@ -11,4 +11,4 @@ from bald_spider.items.items import Item
 from bald_spider.main import main
 from bald_spider.utils import system as _system  # noqa: F401  应用平台相关事件循环策略
 
-__all__ = ["main", "Request", "Response", "Item"]
+__all__ = ["Item", "Request", "Response", "main"]

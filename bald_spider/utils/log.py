@@ -1,6 +1,12 @@
-from logging import Formatter, StreamHandler, INFO, getLogger
+from logging import INFO, Formatter, StreamHandler, getLogger
 
-LOG_FORMAT = f" %(asctime)s [%(name)s] %(levelname)s: %(message)s"
+LOG_FORMAT = " %(asctime)s [%(name)s] %(levelname)s: %(message)s"
+
+
+class _BaldSpiderStreamHandler(StreamHandler):
+    """带框架标记的 StreamHandler，便于只管理本框架添加的 handler。"""
+
+    _bald_spider_handler = True
 
 
 class LoggerManager:
@@ -15,8 +21,7 @@ class LoggerManager:
         # 只管理本框架添加的 handler，保留用户或其他库已安装的 handler。
         handler = next((h for h in _logger.handlers if getattr(h, "_bald_spider_handler", False)), None)
         if handler is None:
-            handler = StreamHandler()
-            handler._bald_spider_handler = True
+            handler = _BaldSpiderStreamHandler()
             _logger.addHandler(handler)
         handler.setFormatter(Formatter(log_format))
         handler.setLevel(level)

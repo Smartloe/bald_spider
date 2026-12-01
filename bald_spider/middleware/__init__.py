@@ -3,13 +3,13 @@ from bald_spider.http.response import Response
 
 
 class BaseMiddleware:
-    def process_request(self, request, spider) -> None | Request | Response:
+    def process_request(self, request, spider) -> Request | Response | None:
         pass
 
-    def process_response(self, request, response, spider) -> Request | Response:
+    def process_response(self, request, response, spider) -> Request | Response | None:
         pass
 
-    def process_exception(self, request, exception, spider) -> None | Request | Response:
+    def process_exception(self, request, exception, spider) -> Request | Response | None:
         pass
 
     @classmethod

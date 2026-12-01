@@ -18,8 +18,8 @@ class Spider:
             for url in self.start_urls:
                 yield Request(url=url)
         else:
-            if hasattr(self, "start_url") and isinstance(getattr(self, "start_url"), str):
-                yield Request(getattr(self, "start_url"))
+            if hasattr(self, "start_url") and isinstance(self.start_url, str):
+                yield Request(self.start_url)
 
     def parse(self, response):
         raise NotImplementedError

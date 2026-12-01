@@ -1,8 +1,9 @@
-from collections import defaultdict
-from collections.abc import Coroutine
-from typing import Callable, Any
 import asyncio
 import inspect
+from collections import defaultdict
+from collections.abc import Callable, Coroutine
+from typing import Any
+
 from bald_spider.utils.log import get_logger
 
 
@@ -23,23 +24,26 @@ class Subscriber:
             return
         awaitables = []
         for receiver in receivers:
-            call = getattr(receiver, "__call__", None)
+            # 可调用对象（含实例方法）的异步性要看 __call__；非可调用对象不取属性，避免抛异常。
+            # 经 object 视图访问与 getattr(receiver, "__call__", None) 等价。
+            target: object = receiver
+            call = target.__call__ if callable(target) else None
             if not (inspect.iscoroutinefunction(receiver) or inspect.iscoroutinefunction(call)):
                 # 同步订阅者直接跳过（不执行），避免拖垮 Processor 等调用方。
                 self.logger.error(f"subscriber {receiver!r} must be a coroutine function")
                 continue
             try:
-                result = receiver(*args, **kwargs)
+                awaitable = receiver(*args, **kwargs)
             except Exception as exc:
                 self.logger.error(
                     f"subscriber {receiver!r} raised {exc.__class__.__name__}: {exc}",
                     exc_info=(type(exc), exc, exc.__traceback__),
                 )
                 continue
-            if not inspect.isawaitable(result):
+            if not inspect.isawaitable(awaitable):
                 self.logger.error(f"subscriber {receiver!r} must return an awaitable")
                 continue
-            awaitables.append(result)
+            awaitables.append(awaitable)
         if not awaitables:
             return
         results = await asyncio.gather(*awaitables, return_exceptions=True)

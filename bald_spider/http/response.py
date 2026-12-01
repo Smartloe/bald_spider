@@ -1,10 +1,11 @@
-from typing import Dict
-from bald_spider import Request
 import json
-import ujson
 import re
-from parsel import Selector
 from urllib.parse import urljoin as _urljoin
+
+import ujson
+from parsel import Selector
+
+from bald_spider import Request
 from bald_spider.exceptions import DecodeError
 
 
@@ -14,7 +15,7 @@ class Response:
         url: str,
         *,
         request: Request,
-        headers: Dict,
+        headers: dict,
         body: bytes = b"",
         status_code: int = 200,
     ):
@@ -35,7 +36,7 @@ class Response:
             self._text_cache = self.body.decode(self.encoding)
         except LookupError as exc:
             raise DecodeError(f"unknown encoding {self.encoding!r}: {exc}") from exc
-        except UnicodeDecodeError:
+        except UnicodeDecodeError as exc:
             # charset 可能带引号（charset="gbk"），这是合法写法，需要剥离。
             _encoding_re = re.compile(r"charset=[\"']?([\w-]+)", flags=re.I)
             _encoding_string = ""
@@ -48,12 +49,12 @@ class Response:
                 # 不把响应体拼进消息：二进制响应可达数 MB，会原样进入日志与 traceback。
                 raise DecodeError(
                     f"can not decode response body ({len(self.body)} bytes) of {self.url} with {self.encoding}"
-                )
+                ) from exc
             self.encoding = _encoding.group(1)
             try:
                 self._text_cache = self.body.decode(self.encoding)
             except UnicodeDecodeError as exc:
-                raise UnicodeDecodeError(exc.encoding, exc.object, exc.start, exc.end, f"{self.request}")
+                raise UnicodeDecodeError(exc.encoding, exc.object, exc.start, exc.end, f"{self.request}") from exc
             except LookupError as exc:
                 raise DecodeError(f"unknown encoding {self.encoding!r}: {exc}") from exc
         return self._text_cache

@@ -1,6 +1,8 @@
-from asyncio import Queue
 import asyncio
-from bald_spider import Request, Item
+import contextlib
+from asyncio import Queue
+
+from bald_spider import Item, Request
 from bald_spider.event import item_successful
 from bald_spider.utils.log import get_logger
 
@@ -30,10 +32,8 @@ class Processor:
         self._closed = True
         if self._task is not None and not self._task.done():
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
 
     async def process(self):
         if self._processing:
@@ -46,7 +46,8 @@ class Processor:
                     if isinstance(result, Request):
                         await self.crawler.engine.enqueue_request(result)
                     else:
-                        assert isinstance(result, Item)
+                        # 内部不变量：队列中非 Request 的元素必然是 Item。
+                        assert isinstance(result, Item)  # noqa: S101
                         await self._process_item(result)
                 except Exception as exc:
                     stats = getattr(self.crawler, "stats", None)

@@ -1,10 +1,11 @@
-from typing import Final, Self
+from abc import ABC, ABCMeta, abstractmethod
 from contextlib import asynccontextmanager
+from typing import Final, Self, cast
+
 from bald_spider import Request
 from bald_spider.http.response import Response
 from bald_spider.middleware.middleware_manager import MiddlewareManager
 from bald_spider.utils.log import get_logger
-from abc import ABC, abstractmethod, ABCMeta
 
 
 class DwonloaderMeta(ABCMeta):
@@ -36,8 +37,10 @@ class DownloaderBase(ABC, metaclass=DwonloaderMeta):
         self.middleware = MiddlewareManager.create_instance(self.crawler)
 
     async def fetch(self, request) -> Response | None:
+        # middleware 在 open() 中初始化，fetch 只会在 open 之后被调用。
+        middleware = cast(MiddlewareManager, self.middleware)
         async with self._active(request):
-            response = await self.middleware.download(request)
+            response = await middleware.download(request)
             return response
 
     @abstractmethod

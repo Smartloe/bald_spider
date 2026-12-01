@@ -1,17 +1,18 @@
+import asyncio
+from collections.abc import Callable
+from inspect import isasyncgen, iscoroutine, isgenerator
+
 from bald_spider.core.downloader import DownloaderBase
 from bald_spider.core.processor import Processor
 from bald_spider.core.scheduler import Scheduler
-from typing import Callable
-import asyncio
 from bald_spider.event import spider_error, spider_opened
 from bald_spider.exceptions import OutputError
 from bald_spider.http.request import Request
 from bald_spider.items.items import Item
-from inspect import isasyncgen, iscoroutine, isgenerator
-from bald_spider.utils.spider import transform
 from bald_spider.task_manager import TaskManager
 from bald_spider.utils.log import get_logger
 from bald_spider.utils.project import load_class
+from bald_spider.utils.spider import transform
 
 
 class _CloseRequest(Request):
@@ -247,7 +248,7 @@ class Engine:
         acquire = asyncio.create_task(self.task_manager.semaphore.acquire())
         stop = asyncio.create_task(self._stop_event.wait())
         try:
-            done, pending = await asyncio.wait({acquire, stop}, return_when=asyncio.FIRST_COMPLETED)
+            _, pending = await asyncio.wait({acquire, stop}, return_when=asyncio.FIRST_COMPLETED)
         except asyncio.CancelledError:
             for task in (acquire, stop):
                 if not task.done():
@@ -331,15 +332,13 @@ class Engine:
                     self.logger.exception("error while closing spider output generator")
 
     async def _exit(self):
-        if (
+        return (
             self._dispatching == 0
             and self.scheduler.idle()
             and self.downloader.idle()
             and self.task_manager.all_done()
             and self.processor.idle()
-        ):
-            return True
-        return False
+        )
 
     async def _close_resources(self):
         """释放下载器与后台任务；可重复调用，单步失败不影响其余清理。"""

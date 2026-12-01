@@ -1,4 +1,4 @@
-from typing import Dict, Callable
+from collections.abc import Callable
 
 
 class Request:
@@ -6,15 +6,15 @@ class Request:
         self,
         url: str,
         *,
-        headers: Dict | None = None,
+        headers: dict | None = None,
         callback: Callable | None = None,
         priority: int = 0,
         method: str = "GET",
-        cookie: Dict | None = None,
+        cookie: dict | None = None,
         proxy: str | None = None,
         body="",
         encoding="utf-8",
-        meta: Dict | None = None,
+        meta: dict | None = None,
     ):
         self.url = url
         self.headers = headers if headers else {}

@@ -674,7 +674,7 @@ def test_item_hasattr_does_not_raise():
 
     assert hasattr(item, "url") is False
     with pytest.raises(AttributeError):
-        item.url
+        _ = item.url  # 有意触发属性访问异常
 
 
 class _DownloaderCrawler:
@@ -1711,7 +1711,7 @@ def test_item_field_attribute_access_points_to_subscript_syntax():
     item["url"] = "http://example.com"
 
     with pytest.raises(ItemAttribuError, match=r"use item\['url'\]"):
-        item.url
+        _ = item.url  # 有意触发属性访问异常
 
 
 def test_default_header_does_not_duplicate_case_insensitive_headers():
