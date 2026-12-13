@@ -89,6 +89,7 @@ python run.py
 
 ### 🎯 智能调度
 - 优先级队列：`priority` 数值越大越先处理，同优先级按入队顺序处理
+- 默认按 `method + url + body` 去重，同一请求只调度一次；`dont_filter=True` 或重试可绕过去重
 - 请求在调度器、下载器、处理器之间流式传递
 - 阻塞式取队列 + 空闲监视器，工作耗尽后自动退出
 
@@ -146,6 +147,7 @@ bald_spider/
 │   ├── task_manager.py            # 并发与任务管理
 │   ├── core/                      # 核心组件
 │   │   ├── engine.py              # 中央协调引擎与退出模型
+│   │   ├── dupefilter.py          # 请求去重（内存指纹）
 │   │   ├── processor.py           # 输出处理（Request 重新入队 / Item）
 │   │   ├── scheduler.py           # 请求队列与周期统计
 │   │   └── downloader/            # HTTP 下载器实现
@@ -281,10 +283,13 @@ class AdvancedSpider(Spider):
                 priority=10,          # 数值越大越先处理
                 callback=self.parse,
                 meta={"dont_retry": True},
+                dont_filter=True,     # 跳过请求去重（默认 False）
             )
 ```
 
 请求还支持 `cookie`、`proxy`（URL 字符串）、`encoding`。
+
+> 去重默认开启，指纹由 `method + url + body` 生成，不做 URL 规范化（fragment、query 排序）。同一资源需要重复抓取时设置 `dont_filter=True`；`Retry` 中间件会自动为重试请求设置该标记。命中去重的请求计入 `dupefilter/filtered` 统计。
 
 ### 爬虫级配置
 
@@ -390,6 +395,8 @@ async def main():
     await process.start()
 ```
 
+`start()` 等待调用时已登记的这一批任务。结束后（包括失败或取消），`process.crawlers` 不再保留这一批爬虫；需要读取统计时，请在 `start()` 前保存爬虫引用。再次 `crawl()` 和 `start()` 不会重放上一批的异常。
+
 ### 优雅停机
 
 - 正常结束：调度器、下载器、任务、处理器全部空闲后自动退出。
@@ -473,6 +480,8 @@ python run.py
 | `INTERVAL` | `5` | 统计日志间隔（秒） |
 | `STATS_DUMP` | `True` | 结束时打印统计 |
 | `SCHEDULER_QUEUE_SIZE` | `1000` | 调度队列上限，`0` 表示不限制 |
+| `DUPEFILTER_ENABLED` | `True` | 是否启用请求去重 |
+| `DUPEFILTER_CLASS` | `MemoryDupeFilter` | 去重器类路径，可替换为自定义实现 |
 | `MIDDLEWARES` | `[]` | 启用的中间件；默认为空 |
 | `USER_AGENT` | `""` | 默认 User-Agent（配合 `DefaultHeader`） |
 | `DEFAULT_HEADERS` | `{}` | 默认请求头（配合 `DefaultHeader`） |
@@ -539,7 +548,7 @@ settings.getdict("DEFAULT_HEADERS", {}) # 字典
 
 ## ⚠️ 已知限制
 
-- **请求去重尚未实现**：同一 URL 会被重复抓取（`Engine._schedule_request` 中为 TODO）。
+- **去重为进程内内存实现**：默认不持久化，进程重启后重新抓取；指纹不做 URL 规范化（fragment、query 排序）。需要跨进程或持久化去重时可替换 `DUPEFILTER_CLASS`。
 - **背压可配置**：调度队列默认上限 1000（`SCHEDULER_QUEUE_SIZE`），超限时生产者会等待；设为 `0` 可关闭限制。
 - **处理器队列不设上限**：无限解析输出会持续占用内存并长期持有并发许可；背压仅作用于调度队列。
 - **关闭过程屏蔽再次取消**：为保证 `spider_closed` 与资源释放，关闭期间的再次取消会被等待；若下载器 `close()` 自身卡死，只能使用 SIGTERM/SIGKILL。

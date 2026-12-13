@@ -19,6 +19,9 @@ SCHEDULER_QUEUE_SIZE = 1000
 MIDDLEWARES: list[Any] = []
 USER_AGENT = ""
 DEFAULT_HEADERS: dict[str, str] = {}
+# 请求去重
+DUPEFILTER_ENABLED = True
+DUPEFILTER_CLASS = "bald_spider.core.dupefilter.MemoryDupeFilter"
 # download delay
 DOWNLOAD_DELAY = 0
 RANDOMNESS = True

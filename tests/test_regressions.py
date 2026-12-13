@@ -282,6 +282,20 @@ def test_async_callback_return_value_is_not_silently_dropped():
     assert stats.get("spider_exceptions/TransformTypeError") == 1
 
 
+@pytest.mark.parametrize("result, errors", [(None, 0), ([], 0), ({}, 1), (False, 1), (Item(), 1)])
+def test_callback_only_accepts_none_or_empty_list_as_no_output(result, errors):
+    class CallbackSpider(Spider):
+        start_urls = ["https://example.invalid/"]
+
+        def parse(self, response):
+            return result
+
+    crawler = Crawler(CallbackSpider, SettingsManager({"DOWNLOADER": _NullDownloader, "LOG_LEVEL": "CRITICAL"}))
+    asyncio.run(asyncio.wait_for(crawler.crawl(), timeout=5))
+    assert crawler.stats.get_value("response_received_count") == 1
+    assert crawler.stats.get_value("spider_exceptions/TransformTypeError", 0) == errors
+
+
 def test_request_ignore_process_exception_is_bound_instance_method():
     stats = SimpleNamespace(inc_value=lambda *args, **kwargs: None)
     middleware = RequestIngore(stats=stats, log_level="INFO")
@@ -428,6 +442,8 @@ def test_cancellation_runs_cleanup_and_spider_closed():
             "REQUEST_TIMEOUT": 1,
             "CONCURRENCY": 1,
             "INTERVAL": 100,
+            # 该用例用同一 URL 无限重入制造持续负载，去重会提前收敛。
+            "DUPEFILTER_ENABLED": False,
         }
     )
     crawler = Crawler(_BusySpider, settings)
@@ -515,6 +531,8 @@ def test_endless_start_requests_can_be_stopped():
             "REQUEST_TIMEOUT": 1,
             "CONCURRENCY": 1,
             "INTERVAL": 100,
+            # 验证无限生产者的停止语义，去重会减少实际入队量。
+            "DUPEFILTER_ENABLED": False,
         }
     )
     crawler = Crawler(_EndlessStartSpider, settings)
@@ -632,6 +650,33 @@ def test_startup_failure_closes_downloader():
     assert _TrackingDownloader.closed is True
     assert _BrokenStartSpider.closed_called is True
     assert crawler.stats.get_value("reason") == "startup failed"
+
+
+def test_cancelling_spider_opened_closes_unstarted_coroutine():
+    import inspect
+
+    async def scenario():
+        opened = asyncio.Event()
+
+        class OpeningSpider(Spider):
+            async def start_requests(self):
+                return []
+
+            async def spider_opened(self):
+                opened.set()
+                await asyncio.Event().wait()
+
+        crawler = Crawler(OpeningSpider, SettingsManager({"DOWNLOADER": _NullDownloader, "LOG_LEVEL": "CRITICAL"}))
+        task = asyncio.create_task(crawler.crawl())
+        await opened.wait()
+        source = crawler.engine.start_requests
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert inspect.getcoroutinestate(source) == inspect.CORO_CLOSED
+        assert crawler.stats.get_value("reason") == "cancelled"
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=5))
 
 
 def test_processor_emits_item_successful_event():
@@ -833,6 +878,8 @@ def test_second_cancellation_still_completes_cleanup():
             "REQUEST_TIMEOUT": 1,
             "CONCURRENCY": 1,
             "INTERVAL": 100,
+            # 该用例用同一 URL 无限重入制造持续负载，去重会提前收敛。
+            "DUPEFILTER_ENABLED": False,
         }
     )
     crawler = Crawler(_BusySpider, settings)
@@ -862,6 +909,8 @@ def test_queue_limits_apply_backpressure_to_endless_producer():
             "REQUEST_TIMEOUT": 1,
             "CONCURRENCY": 2,
             "INTERVAL": 100,
+            # 有界队列的背压由重复请求制造，去重会提前收敛生产者。
+            "DUPEFILTER_ENABLED": False,
         }
     )
     crawler = Crawler(_EndlessStartSpider, settings)
@@ -922,6 +971,8 @@ def test_bounded_queues_with_multi_level_yields_do_not_deadlock():
             "REQUEST_TIMEOUT": 1,
             "CONCURRENCY": 4,
             "INTERVAL": 100,
+            # 多级产出会重复同一批 URL，去重会改变该用例的背压负载。
+            "DUPEFILTER_ENABLED": False,
         }
     )
     crawler = Crawler(_WideSpider, settings)
@@ -1282,8 +1333,12 @@ def test_acquire_semaphore_does_not_swallow_outer_cancellation():
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await asyncio.wait_for(task, timeout=5)
+        # 取消发生在已取得许可、还未交给下载任务的窗口。
+        assert not engine.task_manager.semaphore.locked()
+        await engine.task_manager.semaphore.acquire()
+        assert engine.task_manager.semaphore.locked()
 
-    asyncio.run(scenario())
+    asyncio.run(asyncio.wait_for(scenario(), timeout=5))
 
 
 class _LongDownloader(DownloaderBase):
@@ -1315,11 +1370,28 @@ def test_crawler_process_cancels_siblings_on_failure():
         process = CrawlerProcess(settings)
         await process.crawl(_BrokenStartSpider)
         await process.crawl(_LongDownloadSpider)
+        tasks = process._active.copy()
         with pytest.raises(RuntimeError):
             await asyncio.wait_for(process.start(), timeout=10)
-        return all(task.done() for task in process._active)
+        assert len(tasks) == 2
+        assert all(task.done() for task in tasks)
+        assert any(task.cancelled() for task in tasks)
 
-    assert asyncio.run(scenario()) is True
+    asyncio.run(scenario())
+
+
+def test_crawler_process_does_not_replay_a_failed_batch():
+    async def scenario():
+        process = CrawlerProcess(SettingsManager({"LOG_LEVEL": "CRITICAL", "DOWNLOADER": _NullDownloader}))
+        await process.crawl(_BrokenStartSpider)
+        with pytest.raises(RuntimeError, match="boom-start"):
+            await process.start()
+
+        await process.crawl(Spider)
+        await process.start()
+        assert not process.crawlers
+
+    asyncio.run(scenario())
 
 
 def test_zero_interval_disables_stats_logger():
@@ -1554,6 +1626,8 @@ def test_coroutine_start_requests_generator_is_closed():
             "REQUEST_TIMEOUT": 1,
             "CONCURRENCY": 1,
             "INTERVAL": 100,
+            # 无限生产同一 URL 以验证取消时生成器关闭，去重不影响该路径但会改变负载。
+            "DUPEFILTER_ENABLED": False,
         }
     )
     crawler = Crawler(_CoroutineWrappedStartSpider, settings)
@@ -1691,7 +1765,15 @@ def test_item_is_logged_when_info_logging_is_enabled(caplog):
 class _MappingNamedItem(Item):
     keys = Field()
     items = Field()
+    values = Field()
     url = Field()
+
+
+def test_item_values_attribute_cannot_shadow_mapping_method():
+    item = _MappingNamedItem(values=1)
+    with pytest.raises(AttributeError, match=r"item\['values'\]"):
+        item.values = 2
+    assert list(item.values()) == [1]
 
 
 def test_item_field_named_like_mapping_method_keeps_mapping_working():

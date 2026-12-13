@@ -145,7 +145,9 @@ class SettingsManager(MutableMapping):
             module = import_module(module)  # 如果是字符串，导入对应的模块
         for key in dir(module):
             if key.isupper():  # 只处理大写的变量（约定为常量/设置）
-                self.set(key, getattr(module, key))
+                value = getattr(module, key)
+                # 隔离内置可变默认值，用户模块中的自定义对象仍按引用加载。
+                self.set(key, deepcopy(value) if module is default_settings else value)
 
     def __str__(self) -> str:
         """返回设置的字符串表示"""

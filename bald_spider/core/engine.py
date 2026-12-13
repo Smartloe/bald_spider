@@ -31,6 +31,7 @@ class Engine:
         self.settings = crawler.settings
         self.logger = get_logger(self.__class__.__name__, self.settings.get("LOG_LEVEL"))
         self.downloader: DownloaderBase | None = None
+        self.dupefilter = None
         self.start_requests = None
         self.spider = None
         self.scheduler: Scheduler | None = None
@@ -71,6 +72,11 @@ class Engine:
             self.scheduler = Scheduler(self.crawler)
             if hasattr(self.scheduler, "open"):
                 self.scheduler.open()
+            if self.settings.getbool("DUPEFILTER_ENABLED"):
+                dupefilter_cls = load_class(self.settings.get("DUPEFILTER_CLASS"))
+                self.dupefilter = dupefilter_cls.create_instance(self.crawler)
+                if hasattr(self.dupefilter, "open"):
+                    self.dupefilter.open()
             downloader_cls = self._get_downloader_cls()
             self.downloader = downloader_cls.create_instance(self.crawler)
             if hasattr(self.downloader, "open"):
@@ -248,27 +254,26 @@ class Engine:
         acquire = asyncio.create_task(self.task_manager.semaphore.acquire())
         stop = asyncio.create_task(self._stop_event.wait())
         try:
-            _, pending = await asyncio.wait({acquire, stop}, return_when=asyncio.FIRST_COMPLETED)
-        except asyncio.CancelledError:
-            for task in (acquire, stop):
-                if not task.done():
+            try:
+                await asyncio.wait({acquire, stop}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                pending = [task for task in (acquire, stop) if not task.done()]
+                for task in pending:
                     task.cancel()
-            # 已拿到许可但随后被取消时归还，避免关闭期信号量泄漏。
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
+        except asyncio.CancelledError:
+            # 等待 stop 任务退出时也可能被取消，此时许可还没交给下载任务。
             if acquire.done() and not acquire.cancelled() and acquire.exception() is None:
                 self.task_manager.semaphore.release()
             raise
-        finally:
-            pending = [task for task in (acquire, stop) if not task.done()]
-            for task in pending:
-                task.cancel()
-            if pending:
-                # 用 gather 等待被取消的子任务：它不会吞掉外层任务的 CancelledError。
-                await asyncio.gather(*pending, return_exceptions=True)
-        if self._stop_event.is_set() or not self.running:
-            if acquire.done() and not acquire.cancelled() and acquire.exception() is None:
-                self.task_manager.semaphore.release()
+        if acquire.cancelled():
             return False
-        return acquire.done() and not acquire.cancelled() and acquire.exception() is None
+        acquire.result()
+        if self._stop_event.is_set() or not self.running:
+            self.task_manager.semaphore.release()
+            return False
+        return True
 
     async def _fetch(self, request):
         async def _success(_response):
@@ -276,9 +281,10 @@ class Engine:
             result = callback(_response)
             if iscoroutine(result):
                 result = await result
-            if result:
-                # 同步/异步回调统一走 transform，避免协程返回值被静默丢弃。
-                return transform(result)
+            if result is None or (isinstance(result, list) and not result):
+                return None
+            # 其他假值也要做类型校验，避免把空 Item 等误判为没有产出。
+            return transform(result)
 
         _response = await self.downloader.fetch(request)
         if _response is None:
@@ -301,7 +307,10 @@ class Engine:
             await self._schedule_request(request)
 
     async def _schedule_request(self, request):
-        # TODO 去重
+        # 去重放在调度入口：start_requests、解析产出和重入队统一经过这里。
+        if self.dupefilter is not None and not request.dont_filter and self.dupefilter.request_seen(request):
+            self.crawler.stats.inc_value("dupefilter/filtered")
+            return
         await self.scheduler.enqueue_request(request)
 
     async def _get_next_request(self):
@@ -346,6 +355,10 @@ class Engine:
             return
         self._closing = True
         try:
+            # 启动钩子被取消或初始化失败时，生产任务还没有接管请求源。
+            if self.start_requests_task is None and self.start_requests is not None:
+                await self._close_start_requests(self.start_requests)
+                self.start_requests = None
             if self.interval_log_task is not None and not self.interval_log_task.done():
                 self.interval_log_task.cancel()
                 try:
@@ -359,6 +372,11 @@ class Engine:
                     await self.processor.close()
                 except Exception:
                     self.logger.exception("error while closing processor")
+            if self.dupefilter is not None and hasattr(self.dupefilter, "close"):
+                try:
+                    self.dupefilter.close()
+                except Exception:
+                    self.logger.exception("error while closing dupefilter")
             if self.downloader is not None:
                 try:
                     await self.downloader.close()

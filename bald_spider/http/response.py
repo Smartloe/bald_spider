@@ -1,5 +1,5 @@
 import json
-import re
+from email.message import Message
 from urllib.parse import urljoin as _urljoin
 
 import ujson
@@ -37,20 +37,20 @@ class Response:
         except LookupError as exc:
             raise DecodeError(f"unknown encoding {self.encoding!r}: {exc}") from exc
         except UnicodeDecodeError as exc:
-            # charset 可能带引号（charset="gbk"），这是合法写法，需要剥离。
-            _encoding_re = re.compile(r"charset=[\"']?([\w-]+)", flags=re.I)
-            _encoding_string = ""
+            # 按参数解析 Content-Type，避免误读 x-charset 或其他参数引号内的文本。
+            message = Message()
             for header, value in self.headers.items():
                 if header.lower() == "content-type":
-                    _encoding_string = value or ""
+                    message["Content-Type"] = value or ""
                     break
-            _encoding = _encoding_re.search(_encoding_string)
-            if not _encoding:
+            charset = message.get_param("charset")
+            encoding = charset.strip("'") if isinstance(charset, str) else None
+            if not encoding:
                 # 不把响应体拼进消息：二进制响应可达数 MB，会原样进入日志与 traceback。
                 raise DecodeError(
                     f"can not decode response body ({len(self.body)} bytes) of {self.url} with {self.encoding}"
                 ) from exc
-            self.encoding = _encoding.group(1)
+            self.encoding = encoding
             try:
                 self._text_cache = self.body.decode(self.encoding)
             except UnicodeDecodeError as exc:

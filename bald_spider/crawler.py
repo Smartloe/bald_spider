@@ -102,12 +102,15 @@ class CrawlerProcess:
         return asyncio.create_task(crawler.crawl())
 
     async def start(self):
+        # 本轮只等待启动时已登记的任务，不干扰等待期间新增的下一批爬虫。
+        tasks = self._active.copy()
+        crawlers = self.crawlers.copy()
         self._install_signal_handler()
         try:
-            await asyncio.gather(*self._active)
+            await asyncio.gather(*tasks)
         except BaseException:
             # 任一爬虫失败时取消其余兄弟任务，避免进程常驻时后台残留。
-            siblings = [task for task in self._active if not task.done()]
+            siblings = [task for task in tasks if not task.done()]
             for task in siblings:
                 task.cancel()
             if siblings:
@@ -115,6 +118,8 @@ class CrawlerProcess:
             raise
         finally:
             self._restore_signal_handler()
+            self._active.difference_update(tasks)
+            self.crawlers.difference_update(crawlers)
 
     def _create_crawler(self, spider_cls) -> Crawler:
         if isinstance(spider_cls, str):

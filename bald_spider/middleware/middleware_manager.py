@@ -82,16 +82,18 @@ class MiddlewareManager:
     async def download(self, request: Request) -> Response | None:
         try:
             response = await self._process_request(request)
-        except IgnoreRequest as exc:
-            await self.crawler.subscriber.notify(ignore_request, exc, request, self.crawler.spider)
+        except Exception as exc:
+            if isinstance(exc, IgnoreRequest):
+                await self.crawler.subscriber.notify(ignore_request, exc, request, self.crawler.spider)
+            else:
+                self._stats.inc_value(f"download_error/{exc.__class__.__name__}")
             try:
                 response = await self._process_exception(request, exc)
-            except IgnoreRequest:
-                # 未配置 RequestIngore 等处理器时，忽略请求属于正常流程，不当作爬虫异常。
+            except IgnoreRequest as ignored:
+                # 异常中间件也可决定忽略请求，原请求已通知过时不重复计数。
+                if not isinstance(exc, IgnoreRequest):
+                    await self.crawler.subscriber.notify(ignore_request, ignored, request, self.crawler.spider)
                 return None
-        except Exception as exc:
-            self._stats.inc_value(f"download_error/{exc.__class__.__name__}")
-            response = await self._process_exception(request, exc)
         else:
             # 只有真正拿到 Response 才算一次响应；process_request 返回 Request 属于短路/重新入队。
             if isinstance(response, Response):

@@ -30,8 +30,17 @@
 - 两个下载器的连接池上限跟随 `CONCURRENCY`，修复默认 100 上限静默截断更高并发的问题
 - `Response.text` 支持带引号的 `charset="gbk"` 写法
 - `DownloadDelay` 只在启用随机波动时校验 `RANDOM_RANGE`，并拒绝负的延迟与范围
+- `CrawlerProcess.start()` 结束后移除本批次的任务和爬虫，避免复用时重放之前的异常
+- 取消启动钩子时关闭尚未消费的 `start_requests` 协程；取消信号量等待时归还已取得但尚未移交的许可
+- 回调返回空 `Item`、空字典或 `False` 等无效值时记录 `TransformTypeError`，不再静默跳过
+- `Response.text` 回退解码时只读取独立的 `charset` 参数，不再误匹配其他参数名或引号内的文本
+- `process_exception` 抛出 `IgnoreRequest` 时正常触发忽略事件，不重复计数
+- `SettingsManager` 实例之间不再共享内置默认列表和字典
+- 禁止通过 `item.values = ...` 覆盖映射方法，字段仍可通过 `item["values"]` 赋值
 
 ### 🚀 改进
+- 新增请求去重：默认按 `method + url + body` 生成指纹（`MemoryDupeFilter`），命中的请求计入 `dupefilter/filtered` 并跳过调度；`DUPEFILTER_ENABLED` / `DUPEFILTER_CLASS` 可配置
+- `Request` 新增 `dont_filter` 参数；`Retry` 自动绕过重试请求的去重，避免重试被自身过滤
 - HTTPX 下载器只构建一次 `SSLContext`，一次性 client 的创建耗时由约 10ms 降到约 1ms
 - INFO 日志关闭时不再为每个 Item 执行 `pformat`
 - 新增 `tests/test_downloaders.py`，用本机临时 HTTP 服务器覆盖两个内置下载器的真实请求路径

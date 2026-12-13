@@ -14,6 +14,20 @@ def test_default_settings_are_loaded():
     assert settings["LOG_LEVEL"] == "INFO"
 
 
+def test_mutable_defaults_are_isolated_between_managers(monkeypatch):
+    monkeypatch.setattr(default_settings, "MIDDLEWARES", [])
+    monkeypatch.setattr(default_settings, "DEFAULT_HEADERS", {})
+    settings = SettingsManager()
+    settings["MIDDLEWARES"].append("custom.Middleware")
+    settings.getdict("DEFAULT_HEADERS")["X-Test"] = "custom"
+
+    other = SettingsManager()
+    assert other["MIDDLEWARES"] == []
+    assert other["DEFAULT_HEADERS"] == {}
+    assert default_settings.MIDDLEWARES == []
+    assert default_settings.DEFAULT_HEADERS == {}
+
+
 def test_user_values_override_defaults():
     settings = SettingsManager({"CONCURRENCY": 4, "LOG_LEVEL": "DEBUG"})
 

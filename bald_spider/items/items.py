@@ -34,8 +34,7 @@ class Item(MutableMapping, metaclass=ItemMeta):
         del self._values[key]
 
     def __setattr__(self, key, value):
-        # 允许设置内部属性：以 _ 开头的，或者特定的内部属性
-        if key.startswith("_") or key in ["values"]:
+        if key.startswith("_"):
             super().__setattr__(key, value)
         else:
             raise AttributeError(f"use item[{key!r}]={value!r} to set field value.")

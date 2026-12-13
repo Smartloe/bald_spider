@@ -15,6 +15,7 @@ class Request:
         body="",
         encoding="utf-8",
         meta: dict | None = None,
+        dont_filter: bool = False,
     ):
         self.url = url
         self.headers = headers if headers else {}
@@ -26,6 +27,8 @@ class Request:
         self.body = body
         self.encoding = encoding
         self._meta = meta if meta is not None else {}
+        # 跳过去重（重试、需要重复抓取的请求）。
+        self.dont_filter = dont_filter
 
     def __str__(self):
         return f" {self.url} {self.method}"
